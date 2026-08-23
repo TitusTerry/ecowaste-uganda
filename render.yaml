@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: ecowaste-uganda
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PAYMENT_MODE
+        value: simulation
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: PAYMENT_ACCOUNT_NAME
+        value: EcoWaste Uganda
+      - key: PAYMENT_ACCOUNT_PHONE
+        value: +256704016057
+      - key: MTN_SUBSCRIPTION_KEY
+        sync: false
+      - key: MTN_API_USER
+        sync: false
+      - key: MTN_API_KEY
+        sync: false
+      - key: MTN_TARGET_ENVIRONMENT
+        value: sandbox
+      - key: AIRTEL_CLIENT_ID
+        sync: false
+      - key: AIRTEL_CLIENT_SECRET
+        sync: false
+      - key: AIRTEL_COUNTRY
+        value: UG
+      - key: AIRTEL_CURRENCY
+        value: UGX
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: 587
+      - key: EMAIL_SECURE
+        value: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: EcoWaste Uganda
+      - key: WHATSAPP_ADMIN_NUMBER
+        value: +256704016057

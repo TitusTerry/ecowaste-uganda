@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoWaste — Driver Field Portal</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  body { min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(900px 500px at 100% 0%, rgba(63,125,69,0.12), transparent 60%), var(--ink); }
+
+  header {
+    padding: 16px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10;
+  }
+  .brand-sm { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 15.5px; }
+  .brand-sm .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--grad-brand); }
+
+  .status-strip {
+    display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; background: var(--ink-soft); border-bottom: 1px solid var(--border);
+  }
+  .status-btn {
+    flex-shrink: 0; padding: 9px 15px; border-radius: 999px; border: 1px solid var(--border); background: rgba(245,239,230,0.03);
+    color: var(--mist); font-weight: 700; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 6px;
+  }
+  .status-btn.active.onduty { background: rgba(87,161,93,0.16); color: var(--leaf-bright); border-color: rgba(87,161,93,0.35); }
+  .status-btn.active.break { background: rgba(232,168,60,0.16); color: var(--gold); border-color: rgba(232,168,60,0.35); }
+  .status-btn.active.offline { background: rgba(209,69,61,0.16); color: #f19891; border-color: rgba(209,69,61,0.35); }
+
+  .container { padding: 16px; flex: 1; display: flex; flex-direction: column; gap: 14px; max-width: 620px; width: 100%; margin: 0 auto; }
+
+  .summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .summary-row .kpi { padding: 12px; }
+  .summary-row .kpi-value { font-size: 20px; }
+  .summary-row .kpi-label { font-size: 9.5px; }
+
+  .section-label { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+
+  .stop-card { background: var(--surface); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+  .stop-card.completed { opacity: 0.6; }
+  .stop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .stop-cat { font-size: 15px; font-weight: 700; }
+  .stop-meta { font-size: 12.5px; color: var(--mist); line-height: 1.7; }
+  .stop-meta b { color: var(--paper); }
+  .stop-actions { display: flex; gap: 8px; }
+
+  #locBanner { display: none; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(76,141,176,0.12); border: 1px solid rgba(76,141,176,0.3); font-size: 12.5px; }
+  #locBanner.live { display: flex; }
+  .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #7fc0e6; animation: pulseDot 1.3s ease infinite; }
+  @keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--mist-dim); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand-sm"><span class="dot"></span>Driver Portal</div>
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span id="driverZoneBadge"></span>
+    <button class="btn btn-danger btn-sm" onclick="logout()">Log out</button>
+  </div>
+</header>
+
+<div class="status-strip">
+  <button class="status-btn" id="statusOnDuty" onclick="setDriverStatus('On Duty')">🟢 On Duty</button>
+  <button class="status-btn" id="statusBreak" onclick="setDriverStatus('On Break')">🟡 On Break</button>
+  <button class="status-btn" id="statusOffline" onclick="setDriverStatus('Offline')">🔴 Offline</button>
+  <button class="status-btn" onclick="recordAttendance('Present')">✅ Check in</button>
+  <button class="status-btn" onclick="recordAttendance('Late')">⏱ Late</button>
+</div>
+
+<div class="container">
+  <div id="locBanner"><span class="pulse-dot"></span> Broadcasting your live location to the tracking map…</div>
+
+  <div class="summary-row">
+    <div class="kpi"><div class="kpi-label">Assigned</div><div class="kpi-value" id="sumAssigned">0</div></div>
+    <div class="kpi"><div class="kpi-label">In Progress</div><div class="kpi-value" id="sumProgress">0</div></div>
+    <div class="kpi"><div class="kpi-label">Done Today</div><div class="kpi-value" id="sumDone">0</div></div>
+    <div class="kpi"><div class="kpi-label">Estimated Earnings</div><div class="kpi-value" id="sumEarnings">UGX 0</div></div>
+  </div>
+
+  <div class="section-label">
+    <h3 style="font-size:15px;">Assigned Stops</h3>
+    <span id="driverNameBadge" class="muted" style="font-size:12.5px;">Loading…</span>
+  </div>
+
+  <div id="driverTasksList" style="display:flex; flex-direction:column; gap:12px;">
+    <p class="muted" style="text-align:center; margin-top:20px;">Fetching assigned stops…</p>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="assets/app.js"></script>
+<script>
+  const user = ECOWASTE.requireAuth(['driver']);
+  let socket, watchId, currentStatus = 'Offline';
+
+  document.getElementById('driverNameBadge').innerText = user.name;
+
+  function logout() {
+    if (watchId) navigator.geolocation.clearWatch(watchId);
+    ECOWASTE.clearSession();
+    window.location.href = 'login.html';
+  }
+
+  async function loadProfile() {
+    try {
+      const profile = await ECOWASTE.api('/driver/profile');
+      document.getElementById('driverZoneBadge').innerHTML = ECOWASTE.zoneChipHTML(profile.zone);
+      currentStatus = profile.status || 'Offline';
+      reflectStatusButtons();
+      if (currentStatus === 'On Duty') startLocationBroadcast();
+    } catch (err) { /* profile optional */ }
+  }
+
+  function reflectStatusButtons() {
+    document.getElementById('statusOnDuty').classList.toggle('active', currentStatus === 'On Duty');
+    document.getElementById('statusOnDuty').classList.toggle('onduty', true);
+    document.getElementById('statusBreak').classList.toggle('active', currentStatus === 'On Break');
+    document.getElementById('statusBreak').classList.toggle('break', true);
+    document.getElementById('statusOffline').classList.toggle('active', currentStatus === 'Offline');
+    document.getElementById('statusOffline').classList.toggle('offline', true);
+    document.getElementById('locBanner').classList.toggle('live', currentStatus === 'On Duty');
+  }
+
+  async function setDriverStatus(status) {
+    currentStatus = status;
+    reflectStatusButtons();
+    try {
+      await ECOWASTE.api('/driver/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      ECOWASTE.toast(`Status set to ${status}`, 'ok', 1800);
+      if (status === 'On Duty') startLocationBroadcast(); else stopLocationBroadcast();
+    } catch (err) { ECOWASTE.toast('Could not update status.', 'err'); }
+  }
+
+  function ensureSocket() { if (!socket) socket = io(ECOWASTE.SOCKET_URL); return socket; }
+
+  function startLocationBroadcast() {
+    if (!navigator.geolocation) return;
+    ensureSocket();
+    if (watchId) return;
+    watchId = navigator.geolocation.watchPosition((pos) => {
+      const payload = { driverId: user.id, driverName: user.name, zone: user.zone, lat: pos.coords.latitude, lng: pos.coords.longitude };
+      socket.emit('driver_location', payload);
+    }, () => {
+      // Fallback: simulate gentle movement around Kampala center if geolocation is denied
+      simulateMovement();
+    }, { enableHighAccuracy: true, maximumAge: 5000 });
+  }
+  function stopLocationBroadcast() { if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+
+  let simTimer;
+  function simulateMovement() {
+    if (simTimer) return;
+    ensureSocket();
+    let lat = 0.3300, lng = 32.5900;
+    simTimer = setInterval(() => {
+      if (currentStatus !== 'On Duty') { clearInterval(simTimer); simTimer = null; return; }
+      lat += (Math.random() - 0.5) * 0.002;
+      lng += (Math.random() - 0.5) * 0.002;
+      socket.emit('driver_location', { driverId: user.id, driverName: user.name, zone: user.zone, lat, lng });
+    }, 4000);
+  }
+
+  function showToast(message) { ECOWASTE.toast(message, 'ok'); }
+
+  async function fetchDriverTasks() {
+    try {
+      const pickups = await ECOWASTE.api(`/driver/pickups/${user.id}`);
+      const container = document.getElementById('driverTasksList');
+
+      document.getElementById('sumAssigned').innerText = pickups.filter(p => p.status === 'Assigned').length;
+      document.getElementById('sumProgress').innerText = pickups.filter(p => p.status === 'InProgress').length;
+      document.getElementById('sumDone').innerText = pickups.filter(p => p.status === 'Completed').length;
+
+      if (pickups.length === 0) {
+        container.innerHTML = `<div class="empty-state">🎉<br>No assigned collection stops right now.</div>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      pickups.forEach(p => {
+        const cat = ECOWASTE.WASTE_CATEGORIES[p.serviceType] || { icon: '🗑️' };
+        const card = document.createElement('div');
+        card.className = 'stop-card' + (p.status === 'Completed' ? ' completed' : '');
+        card.innerHTML = `
+          <div class="stop-head">
+            <div class="stop-cat">${cat.icon} ${p.serviceType}</div>
+            ${ECOWASTE.statusBadgeHTML(p.status)}
+          </div>
+          <div class="stop-meta">
+            👤 Client: <b>${p.userId ? p.userId.name : 'Unknown'}</b><br>
+            📍 ${ECOWASTE.zoneChipHTML(p.zone)} — ${p.address || 'No address given'}<br>
+            📅 ${new Date(p.pickupDate).toLocaleDateString('en-UG')} &nbsp; ⚖️ ${p.weightKg || 5} kg<br>
+            💳 ${p.paymentMethod || 'Cash'} · ${p.paymentStatus}
+          </div>
+          <div class="stop-actions">
+            ${p.status === 'Assigned' ? `<button onclick="updateTaskStatus('${p._id}','InProgress')" class="btn btn-ghost btn-sm btn-block">Start Route</button>` : ''}
+            ${p.status === 'InProgress' ? `<button onclick="updateTaskStatus('${p._id}','Completed')" class="btn btn-leaf btn-sm btn-block">Mark Completed ✔️</button>` : ''}
+            ${p.status === 'Completed' ? `<button onclick="addProof('${p._id}')" class="btn btn-ghost btn-sm btn-block">Add Proof</button>` : ''}
+          </div>`;
+        container.appendChild(card);
+      });
+    } catch (err) {
+      console.error('Error loading driver tasks:', err);
+      ECOWASTE.toast('Could not load your assigned stops.', 'err');
+    }
+  }
+
+  async function loadEarnings() {
+    try {
+      const data = await ECOWASTE.api('/driver/earnings');
+      document.getElementById('sumEarnings').innerText = ECOWASTE.formatUGX(data.earningsUGX);
+    } catch (err) { /* earnings are supplementary */ }
+  }
+
+  async function updateTaskStatus(pickupId, status) {
+    try {
+      await ECOWASTE.api(`/driver/pickup/${pickupId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      showToast(status === 'Completed' ? '✔ Pickup marked as completed!' : 'Route started.');
+      fetchDriverTasks();
+    } catch (err) {
+      ECOWASTE.toast('⚠️ Failed to update status.', 'err');
+    }
+  }
+
+  async function addProof(pickupId) {
+    const imageUrl = window.prompt('Optional photo URL for proof of collection:', '') || '';
+    const signature = window.prompt('Client signature or confirmation name:', '') || '';
+    try {
+      await ECOWASTE.api(`/driver/pickup/${pickupId}/proof`, { method: 'PATCH', body: JSON.stringify({ imageUrl, signature }) });
+      ECOWASTE.toast('Collection proof saved.', 'ok');
+      fetchDriverTasks();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not save proof.', 'err'); }
+  }
+
+  async function recordAttendance(status) {
+    try {
+      await ECOWASTE.api('/driver/attendance', { method: 'PATCH', body: JSON.stringify({ status }) });
+      ECOWASTE.toast(`Attendance marked ${status}.`, 'ok');
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not record attendance.', 'err'); }
+  }
+
+  loadProfile();
+  fetchDriverTasks();
+  loadEarnings();
+  setInterval(fetchDriverTasks, 20000);
+</script>
+</body>
+</html>
