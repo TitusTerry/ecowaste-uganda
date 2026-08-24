@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My EcoWaste — Resident Portal</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  body { display: flex; min-height: 100vh; background: var(--ink); }
+
+  /* ---- App shell ---- */
+  .sidebar {
+    width: 240px; flex-shrink: 0; background: var(--surface);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    padding: 22px 16px; position: sticky; top: 0; height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px 22px; font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--grad-brand); }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 10px;
+    color: var(--mist); font-weight: 600; font-size: 13.5px; cursor: pointer; margin-bottom: 3px;
+    transition: all .18s ease; border: 1px solid transparent;
+  }
+  .nav-item:hover { background: rgba(245,239,230,0.05); color: var(--paper); }
+  .nav-item.active { background: rgba(232,168,60,0.1); color: var(--gold); border-color: rgba(232,168,60,0.25); }
+  .nav-item .ic { width: 18px; text-align: center; }
+
+  .sidebar-zone { margin-top: auto; padding: 14px; border-radius: 12px; background: rgba(245,239,230,0.03); border: 1px solid var(--border); }
+  .sidebar-foot { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; padding: 18px 28px;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: rgba(22,19,15,0.85);
+    backdrop-filter: blur(10px); z-index: 5; gap: 16px; flex-wrap: wrap;
+  }
+  .page-title { font-family: var(--font-display); font-size: 21px; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .wallet-chip {
+    display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px;
+    background: rgba(63,125,69,0.12); border: 1px solid rgba(87,161,93,0.3); font-size: 13px; font-weight: 700; color: var(--leaf-bright);
+  }
+  .user-chip { display: flex; align-items: center; gap: 9px; padding: 6px 12px 6px 6px; border-radius: 999px; background: rgba(245,239,230,0.04); border: 1px solid var(--border); }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--grad-brand); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #1a1208; font-size: 13px; }
+
+  .content { padding: 26px 28px 60px; max-width: 1080px; width: 100%; }
+
+  /* ---- Mobile ---- */
+  .mobile-tabs { display: none; }
+  @media (max-width: 900px) {
+    .sidebar { display: none; }
+    .mobile-tabs {
+      display: flex; overflow-x: auto; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border);
+      background: var(--surface); position: sticky; top: 0; z-index: 6;
+    }
+    .mobile-tabs button {
+      flex-shrink: 0; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(245,239,230,0.03); color: var(--mist); font-weight: 700; font-size: 12.5px; cursor: pointer;
+    }
+    .mobile-tabs button.active { background: var(--grad-brand); color: #1a1208; border-color: transparent; }
+    .content { padding: 20px 16px 60px; }
+    .topbar { padding: 14px 16px; }
+  }
+
+  /* ---- Hero ---- */
+  .hero-card {
+    border-radius: var(--radius-lg); padding: 30px 28px; position: relative; overflow: hidden;
+    background: linear-gradient(120deg, rgba(193,68,14,0.85), rgba(232,168,60,0.7) 60%, rgba(63,125,69,0.85));
+    color: #1a1006; margin-bottom: 22px;
+  }
+  .hero-card h2 { font-family: var(--font-display); font-size: 26px; }
+  .hero-card p { margin-top: 8px; color: rgba(26,16,6,0.82); max-width: 46ch; font-size: 14px; }
+  .hero-card .hero-btns { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+
+  /* ---- Category picker ---- */
+  .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 6px; }
+  .cat-card {
+    border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; cursor: pointer;
+    background: var(--surface); transition: all .18s ease; position: relative;
+  }
+  .cat-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+  .cat-card.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); background: rgba(232,168,60,0.06); }
+  .cat-card .c-ic { font-size: 26px; }
+  .cat-card .c-name { font-weight: 700; font-size: 13.5px; margin-top: 8px; }
+  .cat-card .c-price { font-family: var(--font-mono); font-size: 12px; color: var(--gold); margin-top: 5px; }
+  .cat-card .c-price.incentive { color: var(--leaf-bright); }
+  .cat-card .c-desc { font-size: 11.5px; color: var(--mist-dim); margin-top: 6px; line-height: 1.45; }
+  .cat-card .c-permit { position: absolute; top: 12px; right: 12px; font-size: 10px; }
+
+  .price-summary { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-radius: 12px; background: rgba(232,168,60,0.08); border: 1px solid rgba(232,168,60,0.25); margin-top: 18px; }
+  .price-summary .amt { font-family: var(--font-display); font-size: 24px; color: var(--gold); }
+
+  .momo-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .momo-opt { border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; cursor: pointer; font-weight: 700; font-size: 13px; transition: all .18s ease; }
+  .momo-opt.mtn.active { border-color: #ffcc08; background: rgba(255,204,8,0.12); color: #ffcc08; }
+  .momo-opt.airtel.active { border-color: #ed1c24; background: rgba(237,28,36,0.12); color: #f0645f; }
+
+  #map { height: 420px; width: 100%; border-radius: var(--radius-md); border: 1px solid var(--border); margin-top: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  .legend span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mist); }
+  .legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  /* ---- MoMo modal ---- */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(10,8,5,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+  .modal-backdrop.open { display: flex; }
+  .modal-box { width: 100%; max-width: 380px; border-radius: 20px; padding: 28px 26px; text-align: center; }
+  .momo-phone-ring { width: 74px; height: 74px; border-radius: 50%; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; font-size: 30px; background: rgba(232,168,60,0.12); border: 2px solid var(--gold); animation: pulseRing 1.4s ease infinite; }
+  @keyframes pulseRing { 0%,100% { box-shadow: 0 0 0 0 rgba(232,168,60,0.35); } 50% { box-shadow: 0 0 0 12px rgba(232,168,60,0); } }
+
+  .filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<!-- Sidebar (desktop) -->
+<aside class="sidebar">
+  <div class="brand"><span class="dot"></span>EcoWaste</div>
+  <nav>
+    <div class="nav-item active" data-target="overview" onclick="go('overview')"><span class="ic">🏠</span>Overview</div>
+    <div class="nav-item" data-target="booking" onclick="go('booking')"><span class="ic">📅</span>Book Pickup</div>
+    <div class="nav-item" data-target="tracking" onclick="go('tracking')"><span class="ic">🚚</span>Track Truck</div>
+    <div class="nav-item" data-target="history" onclick="go('history')"><span class="ic">📋</span>My Pickups</div>
+    <div class="nav-item" data-target="support" onclick="go('support')"><span class="ic">🛟</span>Support</div>
+    <div class="nav-item" data-target="settings" onclick="go('settings')"><span class="ic">⚙️</span>Notifications</div>
+  </nav>
+  <div class="sidebar-zone">
+    <div class="eyebrow">Your zone</div>
+    <div id="sidebarZone" style="margin-top:8px;">—</div>
+  </div>
+  <div class="sidebar-foot">
+    <button class="btn btn-ghost btn-block btn-sm" onclick="logout()">Log out</button>
+  </div>
+</aside>
+
+<!-- Mobile tabs -->
+<div class="main">
+  <div class="mobile-tabs" id="mobileTabs">
+    <button class="active" data-target="overview" onclick="go('overview')">🏠 Overview</button>
+    <button data-target="booking" onclick="go('booking')">📅 Book</button>
+    <button data-target="tracking" onclick="go('tracking')">🚚 Track</button>
+    <button data-target="history" onclick="go('history')">📋 Pickups</button>
+    <button data-target="support" onclick="go('support')">🛟 Help</button>
+    <button data-target="settings" onclick="go('settings')">⚙️ Alerts</button>
+  </div>
+
+  <div class="topbar">
+    <div class="page-title" id="pageTitle">Overview</div>
+    <div class="topbar-right">
+      <div class="wallet-chip">♻️ <span id="walletBalance">UGX 0</span></div>
+      <div class="user-chip">
+        <div class="avatar" id="avatarInitial">U</div>
+        <span id="userNameLabel" style="font-size:13px; font-weight:700;">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- OVERVIEW -->
+    <section id="overview" class="section active">
+      <div class="hero-card">
+        <div class="eyebrow" style="color:#1a1006; opacity:.7;">Kampala Capital City Authority · Zone Service</div>
+        <h2 id="heroGreeting">Welcome back!</h2>
+        <p>Book a pickup, pay instantly by MTN or Airtel Money, and watch your collection truck arrive in real time.</p>
+        <div class="hero-btns">
+          <button class="btn btn-primary" onclick="go('booking')">+ Book a Pickup</button>
+          <button class="btn btn-ghost" onclick="go('tracking')" style="background:rgba(26,16,6,0.14); color:#1a1006; border-color:rgba(26,16,6,0.2);">Track Truck</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi"><div class="kpi-label">Active Requests</div><div class="kpi-value" id="kpiActive">0</div></div>
+        <div class="kpi"><div class="kpi-label">Total Collected</div><div class="kpi-value" id="kpiKg">0 kg</div></div>
+        <div class="kpi"><div class="kpi-label">CO₂ Offset</div><div class="kpi-value" id="kpiCo2">0 kg</div></div>
+        <div class="kpi"><div class="kpi-label">Recycling Earnings</div><div class="kpi-value" id="kpiWallet">UGX 0</div></div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h3 style="font-size:15px; margin-bottom:14px;">Recent Activity</h3>
+        <div id="recentActivity" class="table-wrap"><table><tbody id="recentActivityBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- BOOKING -->
+    <section id="booking" class="section">
+      <h3 style="margin-bottom:4px;">Book a Waste Collection</h3>
+      <p class="muted" style="font-size:13.5px; margin-bottom:16px;">Choose a category — recyclables even pay you back via Mobile Money.</p>
+
+      <div class="cat-grid" id="categoryGrid"></div>
+
+      <form id="pickupForm" class="card" style="margin-top:20px;">
+        <div class="field-row">
+          <div>
+            <label class="field-label">KCCA Zone</label>
+            <select id="zoneField" required></select>
+          </div>
+          <div>
+            <label class="field-label">Estimated Weight (kg)</label>
+            <input type="number" id="weightKg" value="10" min="1" required>
+          </div>
+        </div>
+
+        <label class="field-label">Pickup Address / Landmark</label>
+        <input type="text" id="address" placeholder="e.g. Plot 14, Ntinda Road, near Capital Shoppers" required>
+
+        <div class="field-row">
+          <div>
+            <label class="field-label">Pickup Date</label>
+            <input type="date" id="pickupDate" required>
+          </div>
+          <div>
+            <label class="field-label">Permit Number <span class="muted" style="text-transform:none;">(hazardous / e-waste only)</span></label>
+            <input type="text" id="permitNumber" placeholder="NEMA-UG-XXXXX">
+          </div>
+        </div>
+
+        <div id="paymentBlock">
+          <label class="field-label">Payment Method</label>
+          <div class="momo-toggle">
+            <div class="momo-opt mtn active" id="mtnOpt" onclick="setMomo('MTN Mobile Money')">📶 MTN Mobile Money</div>
+            <div class="momo-opt airtel" id="airtelOpt" onclick="setMomo('Airtel Money')">📶 Airtel Money</div>
+          </div>
+          <label class="field-label">Mobile Money Number</label>
+          <input type="tel" id="momoPhone" placeholder="07XX XXX XXX" required>
+        </div>
+
+        <div class="price-summary">
+          <div>
+            <div class="muted" style="font-size:12px;">Estimated Total</div>
+            <div class="amt" id="priceAmt">UGX 0</div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="bookBtn">Confirm Booking</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TRACKING -->
+    <section id="tracking" class="section">
+      <h3 style="margin-bottom:4px;">Live Truck Tracking</h3>
+      <p class="muted" style="font-size:13.5px;">Trucks report their position live across all five KCCA divisions.</p>
+      <div id="map"></div>
+      <div class="legend" id="mapLegend"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="history" class="section">
+      <h3 style="margin-bottom:14px;">My Pickups</h3>
+      <div class="filter-row" id="historyFilters"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Category</th><th>Zone</th><th>Date</th><th>Weight</th><th>Amount</th><th>Payment</th><th>Status</th><th>Rating</th><th>Actions</th></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- NOTIFICATION SETTINGS -->
+    <section id="settings" class="section">
+      <h3 style="margin-bottom:4px;">Notification Preferences</h3>
+      <p class="muted" style="font-size:13.5px; margin-bottom:16px;">Choose which automated emails you want to receive at <span id="notificationEmail">your registered email</span>.</p>
+      <form id="notificationPreferencesForm" class="card" style="max-width:620px;">
+        <label><input type="checkbox" name="bookingConfirmation" checked> Booking confirmations</label>
+        <label><input type="checkbox" name="pickupReminders" checked> Pickup reminders</label>
+        <label><input type="checkbox" name="statusUpdates" checked> Pickup status updates</label>
+        <label><input type="checkbox" name="paymentReceipts" checked> Payment receipts</label>
+        <label><input type="checkbox" name="recyclingPayouts" checked> Recycling payout alerts</label>
+        <label><input type="checkbox" name="announcements" checked> Service announcements</label>
+        <button type="submit" class="btn btn-primary" style="margin-top:18px;">Save Preferences</button>
+      </form>
+    </section>
+
+    <section id="support" class="section">
+      <h3 style="margin-bottom:4px;">Customer Care</h3>
+      <p class="muted" style="font-size:13.5px; margin-bottom:16px;">Get help, report a problem, or request a payment review.</p>
+      <div class="grid-3" style="margin-bottom:20px;">
+        <a class="card card-hover" href="https://wa.me/256704016057" target="_blank" rel="noopener"><h3 style="font-size:16px;">WhatsApp</h3><p class="muted">Chat with support</p></a>
+        <a class="card card-hover" href="tel:+256704016057"><h3 style="font-size:16px;">Call support</h3><p class="muted">+256 704 016057</p></a>
+        <div class="card"><h3 style="font-size:16px;">Service status</h3><p class="muted">Operations are monitored daily.</p></div>
+      </div>
+      <div class="grid-2">
+        <form id="supportTicketForm" class="card">
+          <h3 style="font-size:16px;">Report an issue</h3>
+          <label class="field-label">Category</label><select id="supportCategory"><option>General help</option><option>Missed pickup</option><option>Payment problem</option><option>Incorrect charge</option><option>Damaged property</option><option>Complaint</option></select>
+          <label class="field-label">Subject</label><input id="supportSubject" required placeholder="What can we help with?">
+          <label class="field-label">Message</label><textarea id="supportMessage" required placeholder="Describe what happened..." rows="4"></textarea>
+          <button class="btn btn-primary" type="submit">Submit ticket</button>
+        </form>
+        <form id="refundForm" class="card">
+          <h3 style="font-size:16px;">Request a refund</h3>
+          <label class="field-label">Pickup ID <span class="muted" style="text-transform:none;">(optional)</span></label><input id="refundPickupId" placeholder="Paste pickup ID">
+          <label class="field-label">Amount (UGX)</label><input id="refundAmount" type="number" min="1" required placeholder="15000">
+          <label class="field-label">Reason</label><textarea id="refundReason" required placeholder="Why should this payment be reviewed?" rows="4"></textarea>
+          <button class="btn btn-leaf" type="submit">Request review</button>
+        </form>
+      </div>
+      <div class="card" style="margin-top:20px;"><h3 style="font-size:16px; margin-bottom:12px;">Frequently asked questions</h3><div id="faqList"></div></div>
+      <div class="card" style="margin-top:20px;"><h3 style="font-size:16px; margin-bottom:12px;">My support tickets</h3><div id="ticketList" class="muted">No tickets loaded.</div></div>
+    </section>
+
+  </div>
+</div>
+
+<!-- MoMo simulated STK-push modal -->
+<div class="modal-backdrop" id="momoModal">
+  <div class="modal-box glass">
+    <div class="momo-phone-ring" id="momoIcon">📱</div>
+    <h3 style="font-size:17px;">Approve on your phone</h3>
+    <p class="muted" style="font-size:13px; margin-top:8px;" id="momoStatusText">Sending a payment prompt to <span id="momoPhoneEcho">—</span> via <span id="momoNetworkEcho">—</span>…</p>
+    <div class="progress-track" style="margin-top:18px;"><div class="progress-fill" id="momoProgress" style="width:10%;"></div></div>
+    <button class="btn btn-ghost btn-block" style="margin-top:20px;" onclick="closeMomoModal()">Cancel</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="assets/app.js"></script>
+<script>
+  const user = ECOWASTE.requireAuth(['user']);
+  let socket, map, driverMarkers = {}, zoneCircles = [];
+  let selectedCategory = 'General Household Waste';
+  let selectedMomo = 'MTN Mobile Money';
+
+  // ---- Header / sidebar personalization ----
+  document.getElementById('userNameLabel').innerText = user.name.split(' ')[0];
+  document.getElementById('avatarInitial').innerText = user.name.charAt(0).toUpperCase();
+  document.getElementById('heroGreeting').innerText = `Welcome back, ${user.name.split(' ')[0]}!`;
+  document.getElementById('sidebarZone').innerHTML = ECOWASTE.zoneChipHTML(user.zone);
+  document.getElementById('notificationEmail').innerText = user.email || 'your registered email';
+  document.getElementById('momoPhone').value = (user.phone || '').replace('+256', '0');
+
+  // ---- Nav ----
+  function go(id) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('.nav-item, .mobile-tabs button').forEach(b => b.classList.toggle('active', b.dataset.target === id));
+    document.getElementById('pageTitle').innerText = { overview: 'Overview', booking: 'Book Pickup', tracking: 'Track Truck', history: 'My Pickups', settings: 'Notifications', support: 'Customer Care' }[id];
+    if (id === 'tracking') setTimeout(initMap, 30);
+    if (id === 'history') loadHistory();
+    if (id === 'settings') loadNotificationPreferences();
+    if (id === 'support') loadSupport();
+  }
+
+  async function loadSupport() {
+    try {
+      const [faqs, tickets] = await Promise.all([ECOWASTE.api('/support/faq'), ECOWASTE.api('/support/tickets')]);
+      document.getElementById('faqList').innerHTML = faqs.map(faq => `<details style="padding:10px 0; border-bottom:1px solid var(--border);"><summary style="cursor:pointer; font-weight:700;">${faq.question}</summary><p class="muted" style="margin:8px 0 0;">${faq.answer}</p></details>`).join('');
+      document.getElementById('ticketList').innerHTML = tickets.length ? tickets.map(ticket => `<div style="padding:10px 0; border-bottom:1px solid var(--border);"><strong>${ticket.subject}</strong> ${ECOWASTE.statusBadgeHTML(ticket.status)}<p class="muted" style="margin:5px 0;">${ticket.message}</p>${ticket.adminReply ? `<p style="color:var(--leaf-bright);">Support: ${ticket.adminReply}</p>` : ''}</div>`).join('') : 'No tickets yet.';
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not load customer care.', 'err'); }
+  }
+  document.getElementById('supportTicketForm').addEventListener('submit', async event => { event.preventDefault(); try { await ECOWASTE.api('/support/tickets', { method:'POST', body: JSON.stringify({ category:document.getElementById('supportCategory').value, subject:document.getElementById('supportSubject').value, message:document.getElementById('supportMessage').value }) }); event.currentTarget.reset(); ECOWASTE.toast('Support ticket submitted.', 'ok'); loadSupport(); } catch (err) { ECOWASTE.toast(err.message, 'err'); } });
+  document.getElementById('refundForm').addEventListener('submit', async event => { event.preventDefault(); try { await ECOWASTE.api('/support/refunds', { method:'POST', body: JSON.stringify({ pickupId:document.getElementById('refundPickupId').value || undefined, amountUGX:document.getElementById('refundAmount').value, reason:document.getElementById('refundReason').value }) }); event.currentTarget.reset(); ECOWASTE.toast('Refund request submitted.', 'ok'); } catch (err) { ECOWASTE.toast(err.message, 'err'); } });
+  function logout() { ECOWASTE.clearSession(); window.location.href = 'login.html'; }
+
+  async function loadNotificationPreferences() {
+    try {
+      const preferences = await ECOWASTE.api('/user/notification-preferences');
+      Object.entries(preferences).forEach(([key, value]) => {
+        const field = document.querySelector(`#notificationPreferencesForm [name="${key}"]`);
+        if (field) field.checked = value;
+      });
+    } catch (err) { ECOWASTE.toast('Could not load notification preferences.', 'err'); }
+  }
+
+  document.getElementById('notificationPreferencesForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const preferences = Object.fromEntries([...form.elements].filter(element => element.name).map(element => [element.name, element.checked]));
+    try {
+      await ECOWASTE.api('/user/notification-preferences', { method: 'PATCH', body: JSON.stringify(preferences) });
+      ECOWASTE.toast('Notification preferences saved.', 'ok');
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not save preferences.', 'err'); }
+  });
+
+  // ---- Category grid ----
+  const categoryGrid = document.getElementById('categoryGrid');
+  Object.entries(ECOWASTE.WASTE_CATEGORIES).forEach(([name, cat]) => {
+    const el = document.createElement('div');
+    el.className = 'cat-card' + (name === selectedCategory ? ' active' : '');
+    el.dataset.cat = name;
+    el.onclick = () => selectCategory(name);
+    el.innerHTML = `
+      ${cat.requiresPermit ? '<span class="c-permit">🛡️</span>' : ''}
+      <div class="c-ic">${cat.icon}</div>
+      <div class="c-name">${name}</div>
+      <div class="c-price ${cat.kind === 'incentive' ? 'incentive' : ''}">${cat.kind === 'incentive' ? '+ ' : ''}${ECOWASTE.formatUGX(cat.priceUGX)} <span style="color:var(--mist-dim); font-weight:400;">${cat.unit}</span></div>
+      <div class="c-desc">${cat.desc}</div>`;
+    categoryGrid.appendChild(el);
+  });
+
+  function selectCategory(name) {
+    selectedCategory = name;
+    document.querySelectorAll('.cat-card').forEach(c => c.classList.toggle('active', c.dataset.cat === name));
+    updatePrice();
+    const cat = ECOWASTE.WASTE_CATEGORIES[name];
+    document.getElementById('paymentBlock').style.display = cat.kind === 'incentive' || cat.priceUGX === 0 ? 'block' : 'block';
+    document.getElementById('bookBtn').innerText = cat.kind === 'incentive' ? 'Schedule Pickup & Get Paid' : 'Confirm & Pay Booking';
+  }
+
+  function setMomo(network) {
+    selectedMomo = network;
+    document.getElementById('mtnOpt').classList.toggle('active', network === 'MTN Mobile Money');
+    document.getElementById('airtelOpt').classList.toggle('active', network === 'Airtel Money');
+  }
+
+  function updatePrice() {
+    const cat = ECOWASTE.WASTE_CATEGORIES[selectedCategory];
+    const weight = Number(document.getElementById('weightKg').value) || 0;
+    let amount = cat.priceUGX;
+    if (cat.kind === 'incentive') amount = cat.priceUGX * Math.max(weight, 5);
+    document.getElementById('priceAmt').innerText = ECOWASTE.formatUGX(amount);
+    document.getElementById('priceAmt').style.color = cat.kind === 'incentive' ? 'var(--leaf-bright)' : 'var(--gold)';
+  }
+  document.getElementById('weightKg').addEventListener('input', updatePrice);
+
+  // ---- Populate zone select ----
+  const zoneField = document.getElementById('zoneField');
+  ECOWASTE.ZONE_NAMES.forEach(z => zoneField.innerHTML += `<option value="${z}" ${z === user.zone ? 'selected' : ''}>${z}</option>`);
+  document.getElementById('pickupDate').min = new Date().toISOString().split('T')[0];
+
+  // ---- Booking submit -> simulated mobile money flow ----
+  document.getElementById('pickupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cat = ECOWASTE.WASTE_CATEGORIES[selectedCategory];
+    const weight = Number(document.getElementById('weightKg').value);
+    const phone = document.getElementById('momoPhone').value.trim();
+    const network = ECOWASTE.detectMomoNetwork(phone);
+
+    if (cat.kind === 'charge' && network && network !== selectedMomo) {
+      ECOWASTE.toast(`That number looks like ${network}. Switching payment method.`, 'info');
+      setMomo(network);
+    }
+
+    const bookingPayload = {
+      serviceType: selectedCategory,
+      weightKg: weight,
+      zone: document.getElementById('zoneField').value,
+      address: document.getElementById('address').value,
+      pickupDate: document.getElementById('pickupDate').value,
+      permitNumber: document.getElementById('permitNumber').value,
+      paymentMethod: selectedMomo,
+      momoPhone: ECOWASTE.normalizeUgPhone(phone)
+    };
+
+    if (cat.kind === 'incentive') {
+      await createPickup(bookingPayload, 'Incentive Pending');
+      return;
+    }
+
+    openMomoModal(phone, selectedMomo);
+    try {
+      const amount = cat.priceUGX;
+      const init = await ECOWASTE.api('/momo/initiate', {
+        method: 'POST',
+        body: JSON.stringify({ amount, phone: bookingPayload.momoPhone, network: selectedMomo, purpose: selectedCategory })
+      });
+      await pollMomoStatus(init.reference, bookingPayload, amount);
+    } catch (err) {
+      closeMomoModal();
+      ECOWASTE.toast(err.message || 'Payment could not be started.', 'err');
+    }
+  });
+
+  function openMomoModal(phone, network) {
+    document.getElementById('momoPhoneEcho').innerText = phone;
+    document.getElementById('momoNetworkEcho').innerText = network;
+    document.getElementById('momoProgress').style.width = '10%';
+    document.getElementById('momoStatusText').innerText = `Sending a payment prompt to ${phone} via ${network}…`;
+    document.getElementById('momoModal').classList.add('open');
+  }
+  function closeMomoModal() { document.getElementById('momoModal').classList.remove('open'); }
+
+  async function pollMomoStatus(reference, bookingPayload, amount) {
+    let attempts = 0;
+    const maxAttempts = 8;
+    const timer = setInterval(async () => {
+      attempts++;
+      document.getElementById('momoProgress').style.width = `${Math.min(95, attempts * 12)}%`;
+      try {
+        const status = await ECOWASTE.api(`/momo/status/${reference}`);
+        if (status.status === 'SUCCESSFUL') {
+          clearInterval(timer);
+          document.getElementById('momoProgress').style.width = '100%';
+          document.getElementById('momoStatusText').innerText = 'Payment confirmed! Finalizing your booking…';
+          await createPickup(Object.assign({}, bookingPayload, { momoReference: reference, priceUGX: amount }), 'Paid');
+          setTimeout(closeMomoModal, 900);
+        } else if (status.status === 'FAILED' || attempts >= maxAttempts) {
+          clearInterval(timer);
+          closeMomoModal();
+          ECOWASTE.toast('Mobile Money payment was not approved in time.', 'err');
+        }
+      } catch (err) {
+        clearInterval(timer); closeMomoModal();
+        ECOWASTE.toast('Could not confirm payment status.', 'err');
+      }
+    }, 1100);
+  }
+
+  async function createPickup(payload, paymentStatus) {
+    try {
+      await ECOWASTE.api('/pickup', { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { paymentStatus })) });
+      ECOWASTE.toast('Pickup booked successfully!', 'ok');
+      document.getElementById('pickupForm').reset();
+      document.getElementById('weightKg').value = 10;
+      updatePrice();
+      loadOverview();
+      go('history');
+    } catch (err) {
+      ECOWASTE.toast(err.message || 'Could not create booking.', 'err');
+    }
+  }
+
+  // ---- Overview data ----
+  async function loadOverview() {
+    try {
+      const pickups = await ECOWASTE.api('/pickups/user');
+      const active = pickups.filter(p => p.status !== 'Completed' && p.status !== 'Cancelled').length;
+      const totalKg = pickups.reduce((s, p) => s + (p.weightKg || 0), 0);
+      const co2 = Math.round(totalKg * 0.62);
+      const wallet = pickups.filter(p => p.serviceType === 'PET Plastics & Recyclables' && p.paymentStatus !== 'Incentive Pending')
+        .reduce((s, p) => s + (p.priceUGX || 0), 0);
+
+      document.getElementById('kpiActive').innerText = active;
+      document.getElementById('kpiKg').innerText = `${totalKg} kg`;
+      document.getElementById('kpiCo2').innerText = `${co2} kg`;
+      document.getElementById('kpiWallet').innerText = ECOWASTE.formatUGX(wallet);
+      document.getElementById('walletBalance').innerText = ECOWASTE.formatUGX(wallet);
+
+      const recent = pickups.slice(0, 5);
+      document.getElementById('recentActivityBody').innerHTML = recent.length ? recent.map(p => `
+        <tr>
+          <td>${ECOWASTE.WASTE_CATEGORIES[p.serviceType]?.icon || '🗑️'} ${p.serviceType}</td>
+          <td>${ECOWASTE.zoneChipHTML(p.zone)}</td>
+          <td class="muted">${new Date(p.pickupDate).toLocaleDateString('en-UG')}</td>
+          <td>${ECOWASTE.statusBadgeHTML(p.status)}</td>
+        </tr>`).join('') : `<tr><td class="muted">No pickups booked yet — head to "Book Pickup" to get started.</td></tr>`;
+    } catch (err) { ECOWASTE.toast('Could not load your overview.', 'err'); }
+  }
+
+  // ---- History ----
+  let historyCache = [];
+  let historyFilter = 'All';
+  async function loadHistory() {
+    try {
+      historyCache = await ECOWASTE.api('/pickups/user');
+      renderHistoryFilters();
+      renderHistory();
+    } catch (err) { ECOWASTE.toast('Could not load pickup history.', 'err'); }
+  }
+  function renderHistoryFilters() {
+    const statuses = ['All', 'Pending', 'Assigned', 'InProgress', 'Completed', 'Cancelled'];
+    document.getElementById('historyFilters').innerHTML = statuses.map(s =>
+      `<button class="btn btn-sm ${s === historyFilter ? 'btn-primary' : 'btn-ghost'}" onclick="setHistoryFilter('${s}')">${s}</button>`).join('');
+  }
+  function setHistoryFilter(s) { historyFilter = s; renderHistoryFilters(); renderHistory(); }
+  async function ratePickup(id) {
+    const rating = Number(window.prompt('Rate this completed pickup from 1 to 5:', '5'));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
+    const comment = window.prompt('Optional comment:', '') || '';
+    try {
+      await ECOWASTE.api(`/pickups/${id}/rating`, { method: 'PATCH', body: JSON.stringify({ rating, comment }) });
+      ECOWASTE.toast('Thank you for your feedback.', 'ok');
+      loadHistory();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not save rating.', 'err'); }
+  }
+  async function reschedulePickup(id) {
+    const date = window.prompt('Enter a new date and time (for example, 2026-08-25 10:00):');
+    if (!date) return;
+    try {
+      await ECOWASTE.api(`/pickups/${id}/reschedule`, { method: 'PATCH', body: JSON.stringify({ pickupDate: date }) });
+      ECOWASTE.toast('Pickup rescheduled.', 'ok');
+      loadHistory();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not reschedule pickup.', 'err'); }
+  }
+  async function cancelPickup(id) {
+    if (!window.confirm('Cancel this pickup?')) return;
+    try {
+      await ECOWASTE.api(`/pickups/${id}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason: 'Cancelled by client.' }) });
+      ECOWASTE.toast('Pickup cancelled.', 'ok');
+      loadHistory();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not cancel pickup.', 'err'); }
+  }
+  function renderHistory() {
+    const rows = historyFilter === 'All' ? historyCache : historyCache.filter(p => p.status === historyFilter);
+    document.getElementById('historyBody').innerHTML = rows.length ? rows.map(p => `
+      <tr>
+        <td>${ECOWASTE.WASTE_CATEGORIES[p.serviceType]?.icon || '🗑️'} ${p.serviceType}</td>
+        <td>${ECOWASTE.zoneChipHTML(p.zone)}</td>
+        <td class="muted">${new Date(p.pickupDate).toLocaleDateString('en-UG')}</td>
+        <td>${p.weightKg || 0} kg</td>
+        <td class="mono">${ECOWASTE.formatUGX(p.priceUGX || 0)}</td>
+        <td class="muted">${p.paymentMethod || '—'}</td>
+        <td>${ECOWASTE.statusBadgeHTML(p.status)}</td>
+        <td>${p.status === 'Completed' && !p.rating ? `<button class="btn btn-ghost btn-sm" onclick="ratePickup('${p._id}')">Rate</button>` : p.rating ? `${'★'.repeat(p.rating)}${'☆'.repeat(5 - p.rating)}` : '—'}</td>
+        <td>${['Pending', 'Assigned'].includes(p.status) ? `<button class="btn btn-ghost btn-sm" onclick="reschedulePickup('${p._id}')">Reschedule</button> <button class="btn btn-danger btn-sm" onclick="cancelPickup('${p._id}')">Cancel</button>` : '—'}</td>
+      </tr>`).join('') : `<tr><td colspan="9" class="muted" style="text-align:center; padding:26px;">No pickups match this filter.</td></tr>`;
+  }
+
+  // ---- Live map ----
+  function initMap() {
+    if (map) { map.invalidateSize(); return; }
+    map = L.map('map', { zoomControl: true }).setView([0.3300, 32.5900], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+
+    const legend = document.getElementById('mapLegend');
+    Object.entries(ECOWASTE.ZONES).forEach(([name, z]) => {
+      L.circle(z.center, { radius: 1600, color: z.color, fillColor: z.color, fillOpacity: 0.08, weight: 1.5 })
+        .addTo(map).bindPopup(`<b>${name}</b><br>KCCA Division`);
+      legend.innerHTML += `<span><i style="background:${z.color}"></i>${name}</span>`;
+    });
+
+    connectSocket();
+  }
+
+  function connectSocket() {
+    if (socket) return;
+    socket = io(ECOWASTE.SOCKET_URL);
+    socket.on('location_changed', (data) => {
+      if (!map) return;
+      const id = data.driverId || 'demo';
+      if (!driverMarkers[id]) {
+        driverMarkers[id] = L.marker([data.lat, data.lng], {
+          icon: L.divIcon({ className: '', html: `<div style="background:#e8a83c;border:2px solid #1a1006;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5);">🚛</div>` })
+        }).addTo(map).bindPopup(`<b>${data.driverName || 'EcoWaste Truck'}</b><br>${data.zone || ''}`);
+      } else {
+        driverMarkers[id].setLatLng([data.lat, data.lng]);
+      }
+    });
+  }
+
+  loadOverview();
+</script>
+</body>
+</html>

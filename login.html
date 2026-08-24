@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoWaste Uganda — Smart Waste Collection for Kampala</title>
+<meta name="description" content="Book waste pickups, pay by MTN Mobile Money or Airtel Money, and track your truck live across all five KCCA divisions.">
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    position: relative;
+    overflow-x: hidden;
+    background: radial-gradient(1200px 700px at 15% 8%, rgba(193,68,14,0.16), transparent 60%),
+                radial-gradient(1000px 700px at 88% 92%, rgba(63,125,69,0.16), transparent 60%),
+                var(--ink);
+  }
+  #hexbg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+
+  .glow-orb {
+    position: fixed; border-radius: 50%; filter: blur(90px); opacity: 0.35; pointer-events: none; z-index: 0;
+    animation: drift 22s ease-in-out infinite alternate;
+  }
+  .glow-orb.a { width: 420px; height: 420px; background: var(--laterite); top: -120px; left: -100px; }
+  .glow-orb.b { width: 380px; height: 380px; background: var(--leaf); bottom: -140px; right: -80px; animation-delay: -8s; }
+  .glow-orb.c { width: 300px; height: 300px; background: var(--gold); top: 40%; right: 12%; animation-delay: -14s; opacity: 0.2; }
+  @keyframes drift { from { transform: translate(0,0) scale(1); } to { transform: translate(40px, 30px) scale(1.12); } }
+
+  .shell {
+    position: relative; z-index: 2;
+    width: 100%; max-width: 980px;
+    display: grid; grid-template-columns: 1.05fr 1fr;
+    border-radius: 26px; overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border);
+  }
+  @media (max-width: 860px) { .shell { grid-template-columns: 1fr; max-width: 460px; } }
+
+  /* ---- Brand panel ---- */
+  .brand-panel {
+    background: linear-gradient(165deg, rgba(193,68,14,0.92), rgba(232,168,60,0.85) 55%, rgba(63,125,69,0.92));
+    padding: 44px 38px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative;
+    min-height: 560px;
+    color: #1a1006;
+  }
+  @media (max-width: 860px) { .brand-panel { min-height: 300px; padding: 34px 28px; } }
+
+  .brand-panel::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(115deg, rgba(0,0,0,0.05) 0 2px, transparent 2px 34px);
+    mix-blend-mode: overlay;
+  }
+  .brand-mark { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; letter-spacing: 0.06em; position: relative; z-index: 1; }
+  .brand-mark .dot { width: 9px; height: 9px; border-radius: 50%; background: #1a1006; }
+
+  .brand-copy { position: relative; z-index: 1; margin-top: 26px; }
+  .brand-copy h1 {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 4vw, 42px);
+    line-height: 1.06;
+    font-weight: 700;
+    color: #1a1006;
+  }
+  .brand-copy p { margin-top: 14px; font-size: 14.5px; line-height: 1.6; color: rgba(26,16,6,0.82); max-width: 34ch; }
+
+  .zone-strip { position: relative; z-index: 1; margin-top: 28px; }
+  .zone-strip .zone-strip-label { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(26,16,6,0.65); margin-bottom: 10px; }
+  .zone-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+  .zone-pill {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px;
+    background: rgba(26,16,6,0.12); color: #1a1006; display: flex; align-items: center; gap: 6px;
+    border: 1px solid rgba(26,16,6,0.15);
+  }
+  .zone-pill i { width: 7px; height: 7px; border-radius: 50%; background: #1a1006; }
+
+  .trust-row { position: relative; z-index: 1; display: flex; gap: 18px; margin-top: 30px; flex-wrap: wrap; }
+  .trust-item { font-size: 11.5px; font-weight: 700; color: rgba(26,16,6,0.85); display: flex; align-items: center; gap: 6px; }
+
+  /* ---- Auth panel ---- */
+  .auth-panel {
+    background: var(--glass);
+    backdrop-filter: blur(20px);
+    padding: 40px 38px;
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 860px) { .auth-panel { padding: 32px 28px; } }
+
+  .auth-tabs { display: flex; gap: 6px; background: rgba(0,0,0,0.25); padding: 4px; border-radius: 12px; margin-bottom: 26px; }
+  .auth-tabs button {
+    flex: 1; border: none; background: transparent; color: var(--mist); font-family: var(--font-body);
+    font-weight: 700; font-size: 13px; padding: 10px; border-radius: 9px; cursor: pointer; transition: all .2s ease;
+  }
+  .auth-tabs button.active { background: var(--grad-brand); color: #1a1208; }
+
+  .auth-title { font-size: 21px; margin-bottom: 4px; }
+  .auth-sub { font-size: 13px; color: var(--mist); margin-bottom: 6px; }
+
+  .role-select { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .role-card {
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px; cursor: pointer; text-align: center;
+    background: rgba(245,239,230,0.03); transition: all .18s ease;
+  }
+  .role-card.active { border-color: var(--gold); background: rgba(232,168,60,0.1); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .role-card .r-ic { font-size: 20px; }
+  .role-card .r-lbl { font-size: 12px; font-weight: 700; margin-top: 4px; }
+
+  .pw-row { position: relative; }
+  .pw-toggle { position: absolute; right: 12px; top: 38px; background: none; border: none; color: var(--mist); cursor: pointer; font-size: 12px; font-family: var(--font-mono); }
+
+  .switch-line { text-align: center; margin-top: 18px; font-size: 13px; color: var(--mist); }
+  .switch-line a { color: var(--gold); font-weight: 700; text-decoration: none; cursor: pointer; }
+
+  .demo-note { margin-top: auto; padding-top: 18px; font-size: 11.5px; color: var(--mist-dim); text-align: center; }
+
+  .form-view { display: none; }
+  .form-view.active { display: block; animation: fadeUp .3s ease; }
+</style>
+</head>
+<body>
+
+<canvas id="hexbg"></canvas>
+<div class="glow-orb a"></div>
+<div class="glow-orb b"></div>
+<div class="glow-orb c"></div>
+
+<div class="shell">
+  <!-- Brand / marketing panel -->
+  <div class="brand-panel">
+    <div>
+      <div class="brand-mark"><span class="dot"></span> ECOWASTE UGANDA</div>
+      <div class="brand-copy">
+        <h1>Kampala's waste,<br>collected on time.</h1>
+        <p>Book pickups, pay by Mobile Money, and watch your truck arrive — built for KCCA's five divisions.</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="zone-strip">
+        <div class="zone-strip-label">Live across KCCA divisions</div>
+        <div class="zone-pills" id="zonePills"></div>
+      </div>
+      <div class="trust-row">
+        <span class="trust-item">📶 MTN &amp; Airtel Money</span>
+        <span class="trust-item">🛡️ NEMA compliant</span>
+        <span class="trust-item">📍 Live GPS tracking</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth panel -->
+  <div class="auth-panel">
+    <div class="auth-tabs">
+      <button id="tabLogin" class="active" onclick="switchTab('login')">Sign In</button>
+      <button id="tabRegister" onclick="switchTab('register')">Create Account</button>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="loginView" class="form-view active">
+      <div class="auth-title">Welcome back</div>
+      <div class="auth-sub">Sign in to book pickups, manage routes, or run the command center.</div>
+
+      <form id="loginForm">
+        <label class="field-label">Username</label>
+        <input type="text" id="loginUser" placeholder="e.g. akello.j" required autocomplete="username">
+
+        <div class="pw-row">
+          <label class="field-label">Password</label>
+          <input type="password" id="loginPass" placeholder="••••••••" required autocomplete="current-password">
+          <button type="button" class="pw-toggle" onclick="togglePw('loginPass', this)">SHOW</button>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:22px;" id="loginBtn">
+          <span id="loginBtnLabel">Sign In</span>
+        </button>
+      </form>
+
+      <div class="switch-line">New to EcoWaste? <a onclick="switchTab('register')">Create an account</a></div>
+
+      <div class="demo-note">Demo admin: <b>admin</b> / <b>admin123</b> — seeded by <code>seed.js</code></div>
+    </div>
+
+    <!-- REGISTER -->
+    <div id="registerView" class="form-view">
+      <div class="auth-title">Join EcoWaste</div>
+      <div class="auth-sub">Choose how you'll use the platform.</div>
+
+      <div class="role-select">
+        <div class="role-card active" data-role="user" onclick="pickRole('user')">
+          <div class="r-ic">🏠</div><div class="r-lbl">Resident</div>
+        </div>
+        <div class="role-card" data-role="driver" onclick="pickRole('driver')">
+          <div class="r-ic">🚛</div><div class="r-lbl">Driver</div>
+        </div>
+      </div>
+
+      <form id="registerForm">
+        <label class="field-label">Full Name</label>
+        <input type="text" id="regName" placeholder="Full name" required>
+
+        <div class="field-row">
+          <div>
+            <label class="field-label">Username</label>
+            <input type="text" id="regUser" placeholder="Choose a username" required>
+          </div>
+          <div>
+            <label class="field-label">Phone Number</label>
+            <input type="tel" id="regPhone" placeholder="07XX XXX XXX" required>
+          </div>
+        </div>
+
+        <label class="field-label">Email (for notifications)</label>
+        <input type="email" id="regEmail" placeholder="your.email@example.com" required>
+
+        <div id="zoneFieldWrap">
+          <label class="field-label">KCCA Zone</label>
+          <select id="regZone">
+            <option value="">Select your division…</option>
+          </select>
+        </div>
+
+        <div class="pw-row">
+          <label class="field-label">Password</label>
+          <input type="password" id="regPass" placeholder="Minimum 6 characters" minlength="6" required autocomplete="new-password">
+          <button type="button" class="pw-toggle" onclick="togglePw('regPass', this)">SHOW</button>
+        </div>
+
+        <button type="submit" class="btn btn-leaf btn-block" style="margin-top:22px;" id="regBtn">
+          <span id="regBtnLabel">Create Account</span>
+        </button>
+      </form>
+
+      <div class="switch-line">Already registered? <a onclick="switchTab('login')">Sign in</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="tutorial-backdrop" id="tutorialModal" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle" hidden>
+  <div class="tutorial-modal">
+    <button class="tutorial-close" type="button" id="tutorialSkipTop" aria-label="Skip tutorial">×</button>
+    <div class="tutorial-kicker">EcoWaste quick tour</div>
+    <h2 id="tutorialTitle">Your first pickup, made simple</h2>
+    <div class="tutorial-video" aria-live="polite">
+      <video class="tutorial-film" autoplay muted loop playsinline controls preload="metadata" poster="https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?auto=format&fit=crop&w=1000&q=75">
+        <source src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4" type="video/mp4">
+      </video>
+      <div class="tutorial-scene scene-book active"><span class="scene-icon">📅</span><strong>Book a pickup</strong><small>Choose waste, zone, address, and date.</small></div>
+      <div class="tutorial-scene scene-pay"><span class="scene-icon">📱</span><strong>Pay securely</strong><small>Confirm the prompt with MTN or Airtel Money.</small></div>
+      <div class="tutorial-scene scene-track"><span class="scene-icon">🚚</span><strong>Track your driver</strong><small>Follow assignment and live collection updates.</small></div>
+      <div class="tutorial-scene scene-finish"><span class="scene-icon">♻️</span><strong>Complete the cycle</strong><small>Rate the service and keep Kampala cleaner.</small></div>
+      <div class="tutorial-scanline"></div>
+    </div>
+    <div class="tutorial-progress"><span id="tutorialProgressBar"></span></div>
+    <div class="tutorial-controls"><span id="tutorialStep">1 / 4</span><button class="btn btn-ghost btn-sm" type="button" id="tutorialPause">Pause</button><button class="btn btn-leaf btn-sm" type="button" id="tutorialNext">Next</button></div>
+    <button class="tutorial-skip" type="button" id="tutorialSkip">Skip tour and sign in</button>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+  ECOWASTE.mountHexBackground('hexbg', { size: 44 });
+
+  // Populate zone strip (brand panel) + zone select (register form)
+  const zonePills = document.getElementById('zonePills');
+  const zoneSelect = document.getElementById('regZone');
+  ECOWASTE.ZONE_NAMES.forEach(z => {
+    zonePills.innerHTML += `<span class="zone-pill"><i style="background:${ECOWASTE.zoneColor(z)}"></i>${z}</span>`;
+    zoneSelect.innerHTML += `<option value="${z}">${z}</option>`;
+  });
+
+  // If already logged in, go straight to the right portal
+  (function redirectIfLoggedIn() {
+    const user = ECOWASTE.getUser(); const token = ECOWASTE.getToken();
+    if (user && token) {
+      window.location.href = user.role === 'admin' ? 'admin.html' : user.role === 'driver' ? 'driver.html' : 'home.html';
+    }
+  })();
+
+  function switchTab(which) {
+    document.getElementById('tabLogin').classList.toggle('active', which === 'login');
+    document.getElementById('tabRegister').classList.toggle('active', which === 'register');
+    document.getElementById('loginView').classList.toggle('active', which === 'login');
+    document.getElementById('registerView').classList.toggle('active', which === 'register');
+  }
+
+  function togglePw(id, btn) {
+    const el = document.getElementById(id);
+    const show = el.type === 'password';
+    el.type = show ? 'text' : 'password';
+    btn.innerText = show ? 'HIDE' : 'SHOW';
+  }
+
+  let selectedRole = 'user';
+  let tutorialTimer;
+  let tutorialStep = 0;
+  let tutorialPaused = false;
+  const tutorialScenes = document.querySelectorAll('.tutorial-scene');
+  function closeTutorial() {
+    clearInterval(tutorialTimer);
+    document.getElementById('tutorialModal').hidden = true;
+    document.body.classList.remove('tutorial-open');
+  }
+  function renderTutorialStep() {
+    tutorialScenes.forEach((scene, index) => scene.classList.toggle('active', index === tutorialStep));
+    document.getElementById('tutorialStep').innerText = `${tutorialStep + 1} / ${tutorialScenes.length}`;
+    document.getElementById('tutorialProgressBar').style.width = `${((tutorialStep + 1) / tutorialScenes.length) * 100}%`;
+    document.getElementById('tutorialNext').innerText = tutorialStep === tutorialScenes.length - 1 ? 'Finish' : 'Next';
+  }
+  function openTutorial() {
+    tutorialStep = 0; tutorialPaused = false;
+    document.getElementById('tutorialModal').hidden = false;
+    document.body.classList.add('tutorial-open');
+    document.getElementById('tutorialPause').innerText = 'Pause';
+    renderTutorialStep();
+    tutorialTimer = setInterval(() => {
+      if (tutorialPaused) return;
+      tutorialStep = (tutorialStep + 1) % tutorialScenes.length;
+      renderTutorialStep();
+    }, 4200);
+  }
+  document.getElementById('tutorialNext').addEventListener('click', () => {
+    if (tutorialStep === tutorialScenes.length - 1) return closeTutorial();
+    tutorialStep += 1; renderTutorialStep();
+  });
+  document.getElementById('tutorialPause').addEventListener('click', event => {
+    tutorialPaused = !tutorialPaused;
+    event.currentTarget.innerText = tutorialPaused ? 'Play' : 'Pause';
+  });
+  document.getElementById('tutorialSkip').addEventListener('click', closeTutorial);
+  document.getElementById('tutorialSkipTop').addEventListener('click', closeTutorial);
+
+  function pickRole(role) {
+    selectedRole = role;
+    document.querySelectorAll('.role-card').forEach(c => c.classList.toggle('active', c.dataset.role === role));
+    document.getElementById('zoneFieldWrap').style.display = role === 'driver' ? 'none' : 'block';
+    document.getElementById('regZone').required = role !== 'driver';
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const label = document.getElementById('loginBtnLabel');
+    btn.disabled = true; label.innerHTML = '<span class="spinner"></span> Signing in…';
+    try {
+      const data = await ECOWASTE.api('/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: document.getElementById('loginUser').value.trim(),
+          password: document.getElementById('loginPass').value
+        })
+      });
+      ECOWASTE.setSession(data.token, data.user);
+      ECOWASTE.toast(`Welcome back, ${data.user.name.split(' ')[0]}!`, 'ok', 1400);
+      setTimeout(() => {
+        window.location.href = data.user.role === 'admin' ? 'admin.html' : data.user.role === 'driver' ? 'driver.html' : 'home.html';
+      }, 500);
+    } catch (err) {
+      ECOWASTE.toast(err.message || 'Login failed. Check your credentials.', 'err');
+      btn.disabled = false; label.innerText = 'Sign In';
+    }
+  });
+
+  document.getElementById('registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('regBtn');
+    const label = document.getElementById('regBtnLabel');
+    btn.disabled = true; label.innerHTML = '<span class="spinner"></span> Creating…';
+    try {
+      const payload = {
+        name: document.getElementById('regName').value.trim(),
+        username: document.getElementById('regUser').value.trim(),
+        email: document.getElementById('regEmail').value.trim() || null,
+        phone: ECOWASTE.normalizeUgPhone(document.getElementById('regPhone').value.trim()),
+        password: document.getElementById('regPass').value,
+        role: selectedRole,
+        zone: selectedRole === 'driver' ? null : document.getElementById('regZone').value
+      };
+      await ECOWASTE.api('/register', { method: 'POST', body: JSON.stringify(payload) });
+      ECOWASTE.toast('Account created — welcome to EcoWaste.', 'ok');
+      if (selectedRole === 'user') openTutorial();
+      switchTab('login');
+      document.getElementById('loginUser').value = payload.username;
+      document.getElementById('registerForm').reset();
+      pickRole('user');
+    } catch (err) {
+      ECOWASTE.toast(err.message || 'Could not create account.', 'err');
+    } finally {
+      btn.disabled = false; label.innerText = 'Create Account';
+    }
+  });
+</script>
+</body>
+</html>

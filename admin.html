@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoWaste — Admin Command Center</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  body { display: flex; min-height: 100vh; background:
+    radial-gradient(1000px 600px at 100% 0%, rgba(107,76,122,0.10), transparent 55%),
+    radial-gradient(900px 600px at 0% 100%, rgba(193,68,14,0.08), transparent 55%),
+    var(--ink); }
+
+  /* ---- Sidebar ---- */
+  .sidebar {
+    width: 254px; flex-shrink: 0; background: linear-gradient(185deg, var(--surface), var(--ink-soft));
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    padding: 22px 15px; position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 700;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 6px; font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--grad-brand); }
+  .brand-sub { padding: 0 8px 20px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; color: var(--mist-dim); text-transform: uppercase; }
+
+  .nav-group-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--mist-dim); padding: 14px 12px 6px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 11px; padding: 10.5px 12px; border-radius: 10px;
+    color: var(--mist); font-weight: 600; font-size: 13.3px; cursor: pointer; margin-bottom: 2px;
+    transition: all .18s ease; border: 1px solid transparent;
+  }
+  .nav-item:hover { background: rgba(245,239,230,0.05); color: var(--paper); }
+  .nav-item.active { background: rgba(232,168,60,0.1); color: var(--gold); border-color: rgba(232,168,60,0.25); }
+  .nav-item .ic { width: 18px; text-align: center; }
+
+  .admin-foot { margin-top: auto; padding-top: 16px; }
+  .admin-id-card { padding: 13px; border-radius: 12px; background: rgba(245,239,230,0.03); border: 1px solid var(--border); display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--grad-brand); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #1a1208; font-size: 13px; flex-shrink: 0; }
+
+  .main { flex: 1; min-width: 0; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; padding: 18px 30px;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: rgba(22,19,15,0.85);
+    backdrop-filter: blur(10px); z-index: 700; gap: 16px; flex-wrap: wrap;
+  }
+  .page-title { font-family: var(--font-display); font-size: 22px; }
+  .page-sub { font-size: 12.5px; color: var(--mist); margin-top: 2px; }
+  .live-chip { display: flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; background: rgba(87,161,93,0.12); border: 1px solid rgba(87,161,93,0.3); font-size: 12px; font-weight: 700; color: var(--leaf-bright); }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--leaf-bright); animation: pulseDot 1.3s ease infinite; }
+  @keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  .content { padding: 26px 30px 60px; max-width: 1300px; }
+
+  @media (max-width: 980px) {
+    .sidebar { position: fixed; left: -270px; z-index: 50; transition: left .25s ease; box-shadow: var(--shadow-lg); }
+    .sidebar.open { left: 0; }
+    .content { padding: 18px 16px 60px; }
+    .topbar { padding: 14px 16px; }
+  }
+  .menu-btn { display: none; background: none; border: 1px solid var(--border); color: var(--paper); border-radius: 8px; padding: 8px 11px; cursor: pointer; }
+  @media (max-width: 980px) { .menu-btn { display: inline-flex; } }
+
+  /* ---- Chart / map containers ---- */
+  .chart-box { position: relative; height: 260px; }
+  #fleetMap { height: 380px; width: 100%; border-radius: var(--radius-md); border: 1px solid var(--border); margin-top: 12px; position: relative; z-index: 0; isolation: isolate; overflow: hidden; }
+  #fleetMap .leaflet-container { z-index: 0; }
+
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+  .section-head h3 { font-size: 17px; }
+
+  .filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filter-row select, .filter-row input { width: auto; padding: 9px 12px; font-size: 12.5px; }
+
+  .zone-card { padding: 18px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); position: relative; overflow: hidden; }
+  .zone-card .zone-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .zone-card .zn-stats { display: flex; gap: 18px; margin-top: 12px; }
+  .zone-card .zn-stats div span { display: block; font-family: var(--font-display); font-size: 20px; margin-top: 2px; }
+
+  .driver-card { padding: 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); }
+  .driver-card .d-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .driver-card .d-name { font-weight: 700; font-size: 14.5px; }
+  .driver-card .d-meta { font-size: 12px; color: var(--mist); margin-top: 6px; line-height: 1.7; }
+
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 800px) { .settings-grid { grid-template-columns: 1fr; } }
+  .masked-key { font-family: var(--font-mono); font-size: 12.5px; color: var(--mist); background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(10,8,5,0.72); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; overflow-y: auto; }
+  .modal-backdrop.open { display: flex; }
+  .modal-box { width: 100%; max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 20px; padding: 26px 24px; }
+
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--mist-dim); }
+</style>
+</head>
+<body>
+
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><span class="dot"></span>EcoWaste</div>
+  <div class="brand-sub">Admin Command Center</div>
+
+  <div class="nav-group-label">Overview</div>
+  <div class="nav-item active" data-target="dashboard" onclick="go('dashboard')"><span class="ic">📊</span>Dashboard</div>
+
+  <div class="nav-group-label">Customers &amp; Operations</div>
+  <div class="nav-item" data-target="customers" onclick="go('customers')"><span class="ic">👥</span>Customers</div>
+  <div class="nav-item" data-target="pickups" onclick="go('pickups')"><span class="ic">📦</span>Pickups</div>
+  <div class="nav-item" data-target="fleet" onclick="go('fleet')"><span class="ic">🚚</span>Fleet &amp; Drivers</div>
+  <div class="nav-item" data-target="zones" onclick="go('zones')"><span class="ic">🗺️</span>KCCA Zones</div>
+
+  <div class="nav-group-label">Money &amp; Care</div>
+  <div class="nav-item" data-target="payments" onclick="go('payments')"><span class="ic">💳</span>Payments</div>
+  <div class="nav-item" data-target="support" onclick="go('support')"><span class="ic">🛟</span>Customer Care</div>
+  <div class="nav-item" data-target="notify" onclick="go('notify')"><span class="ic">✉️</span>Notifications</div>
+
+  <div class="admin-foot">
+    <div class="admin-id-card">
+      <div class="avatar" id="avatarInitial">A</div>
+      <div>
+        <div id="adminName" style="font-weight:700; font-size:13px;">—</div>
+        <div class="muted" style="font-size:11px;">System Administrator</div>
+      </div>
+    </div>
+    <button class="btn btn-ghost btn-block btn-sm" onclick="logout()">Log out</button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+      <div>
+        <div class="page-title" id="pageTitle">Dashboard</div>
+        <div class="page-sub" id="pageSub">Real-time operations across Kampala</div>
+      </div>
+    </div>
+    <div class="live-chip"><span class="live-dot"></span> Live</div>
+  </div>
+
+  <div class="content">
+
+    <!-- DASHBOARD -->
+    <section id="dashboard" class="section active">
+      <div class="section-head">
+        <h3>Operations</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="downloadReport()">Download CSV</button>
+          <button class="btn btn-ghost btn-sm" onclick="downloadBackup()">Backup JSON</button>
+        </div>
+      </div>
+      <div class="grid-4" style="margin-bottom:20px;">
+        <div class="kpi"><div class="kpi-label">Total Pickups</div><div class="kpi-value" id="kAdminPickups">0</div><div class="kpi-delta up" id="kAdminPickupsDelta"></div></div>
+        <div class="kpi"><div class="kpi-label">Revenue (UGX)</div><div class="kpi-value" id="kAdminRevenue">0</div><div class="kpi-delta up" id="kAdminRevenueDelta"></div></div>
+        <div class="kpi"><div class="kpi-label">Waste Collected</div><div class="kpi-value" id="kAdminKg">0 kg</div></div>
+        <div class="kpi"><div class="kpi-label">CO₂ Offset</div><div class="kpi-value" id="kAdminCo2">0 kg</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-head"><h3>Waste Category Breakdown</h3></div>
+          <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="section-head"><h3>Pickups by KCCA Zone</h3></div>
+          <div class="chart-box"><canvas id="zoneChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <div class="section-head"><h3>Revenue Trend (Last 7 Days · UGX)</h3></div>
+        <div class="chart-box" style="height:220px;"><canvas id="revenueChart"></canvas></div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <div class="section-head"><h3>Latest Bookings</h3><button class="btn btn-ghost btn-sm" onclick="go('pickups')">View all →</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Category</th><th>Zone</th><th>Date</th><th>Status</th></tr></thead><tbody id="latestBookingsBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- PICKUPS -->
+    <section id="pickups" class="section">
+      <div class="section-head">
+        <h3>Pickup Management</h3>
+        <div class="filter-row">
+          <select id="filterStatus" onchange="renderPickups()">
+            <option value="All">All Statuses</option>
+            <option>Pending</option><option>Assigned</option><option>InProgress</option><option>Completed</option><option>Cancelled</option>
+          </select>
+          <select id="filterZone" onchange="renderPickups()"><option value="All">All Zones</option></select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Customer</th><th>Category</th><th>Zone</th><th>Date</th><th>Weight</th><th>Amount</th><th>Payment</th><th>Driver</th><th>Status</th></tr></thead>
+          <tbody id="adminPickupsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- FLEET & DRIVERS -->
+    <section id="fleet" class="section">
+      <div class="section-head">
+        <h3>Fleet &amp; Drivers</h3>
+        <button class="btn btn-primary btn-sm" onclick="openDriverModal()">+ Add Driver</button>
+      </div>
+
+      <div id="fleetMap"></div>
+
+      <div class="grid-3" id="driverGrid" style="margin-top:20px;"></div>
+    </section>
+
+    <!-- ZONES -->
+    <section id="zones" class="section">
+      <div class="section-head"><h3>KCCA Zone Performance</h3></div>
+      <div class="grid-2" id="zonesGrid"></div>
+    </section>
+
+    <!-- CUSTOMERS -->
+    <section id="customers" class="section">
+      <div class="section-head"><h3>Registered Customers</h3></div>
+      <div class="table-wrap">
+        <table><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Phone</th><th>Zone</th><th>Role</th><th>Joined</th></tr></thead><tbody id="customersBody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- PAYMENTS -->
+    <section id="payments" class="section">
+      <div class="section-head"><h3>Payments &amp; Mobile Money</h3></div>
+
+      <div class="grid-3" style="margin-bottom:20px;">
+        <div class="kpi"><div class="kpi-label">MTN MoMo Revenue</div><div class="kpi-value" id="payMtn">UGX 0</div></div>
+        <div class="kpi"><div class="kpi-label">Airtel Money Revenue</div><div class="kpi-value" id="payAirtel">UGX 0</div></div>
+        <div class="kpi"><div class="kpi-label">Recycling Payouts</div><div class="kpi-value" id="payPayouts">UGX 0</div></div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="card">
+          <h3 style="font-size:15px; margin-bottom:12px;">Transaction Log</h3>
+          <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Network</th><th>Amount</th><th>Status</th></tr></thead><tbody id="momoLogBody"></tbody></table></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:15px; margin-bottom:12px;">Gateway Configuration</h3>
+          <p class="muted" style="font-size:12.5px; margin-bottom:14px;">API credentials are stored server-side as environment variables — never exposed to the browser.</p>
+          <label class="field-label">MTN MoMo API Key</label>
+          <div class="masked-key">MTN_API_KEY = •••••••••••••• (set in .env)</div>
+          <label class="field-label">Airtel Money API Key</label>
+          <div class="masked-key">AIRTEL_API_KEY = •••••••••••••• (set in .env)</div>
+          <label class="field-label">Settlement Account</label>
+          <div class="masked-key">EcoWaste Uganda Ltd · Stanbic Bank Kampala</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTIFICATIONS -->
+    <section id="notify" class="section">
+      <div class="section-head"><h3>Send Notifications</h3></div>
+      
+      <div class="card" style="max-width:720px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px;">
+          <button type="button" class="btn btn-primary" id="bulkTabBtn" onclick="switchNotifyTab('bulk')">📋 Send to Clients</button>
+          <button type="button" class="btn btn-ghost" id="singleTabBtn" onclick="switchNotifyTab('single')">✉️ Send to Email</button>
+        </div>
+
+        <!-- BULK SEND TAB -->
+        <form id="adminBulkNotifyForm" style="display:none;">
+          <label class="field-label">Select Clients</label>
+          <div id="clientsList" style="border: 1px solid var(--border); border-radius: 8px; max-height: 280px; overflow-y: auto; padding: 10px; background: rgba(245,239,230,0.02); margin-bottom: 14px;">
+            <p class="muted" style="text-align:center; padding: 20px;">Loading clients...</p>
+          </div>
+          
+          <label class="field-label">Subject</label>
+          <input type="text" id="bulkSubject" placeholder="Important update for EcoWaste residents" required>
+          
+          <label class="field-label">Message</label>
+          <textarea id="bulkMessage" rows="4" placeholder="Enter message text…" required></textarea>
+
+          <label class="field-label">Schedule for later <span class="muted" style="text-transform:none;">(optional)</span></label>
+          <input type="datetime-local" id="bulkScheduledFor">
+          
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:20px;">Send to Selected Clients</button>
+        </form>
+
+        <!-- SINGLE SEND TAB -->
+        <form id="adminSingleNotifyForm">
+          <label class="field-label">Recipient Email</label>
+          <input type="email" id="emailTo" placeholder="client@example.com" required>
+          
+          <label class="field-label">Subject</label>
+          <input type="text" id="emailSubject" placeholder="EcoWaste Notice" required>
+          
+          <label class="field-label">Message</label>
+          <textarea id="emailMessage" rows="4" placeholder="Enter message text…" required></textarea>
+          
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:20px;">Send Notification</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="support" class="section">
+      <div class="section-head"><h3>Customer Care Queue</h3><button class="btn btn-ghost btn-sm" onclick="loadSupportQueue()">Refresh</button></div>
+      <div class="grid-4" style="margin-bottom:20px;"><div class="kpi"><div class="kpi-label">Open tickets</div><div class="kpi-value" id="supportOpen">0</div></div><div class="kpi"><div class="kpi-label">High priority</div><div class="kpi-value" id="supportHigh">0</div></div><div class="kpi"><div class="kpi-label">Refund requests</div><div class="kpi-value" id="supportRefunds">0</div></div><div class="kpi"><div class="kpi-label">Approved refunds</div><div class="kpi-value" id="supportRefundTotal">UGX 0</div></div></div>
+      <div class="grid-2">
+        <div class="card"><h3 style="font-size:15px; margin-bottom:12px;">Support tickets</h3><div id="adminTicketList" class="muted">Loading tickets...</div></div>
+        <div class="card"><h3 style="font-size:15px; margin-bottom:12px;">Refund requests</h3><div id="adminRefundList" class="muted">Loading refunds...</div></div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Add driver modal -->
+<div class="modal-backdrop" id="driverModal">
+  <div class="modal-box glass">
+    <h3 style="font-size:17px; margin-bottom:16px;">Add a New Driver</h3>
+    <form id="driverForm">
+      <label class="field-label">Full Name</label>
+      <input type="text" id="dName" required>
+      <div class="field-row">
+        <div><label class="field-label">Username</label><input type="text" id="dUser" required></div>
+        <div><label class="field-label">Phone</label><input type="tel" id="dPhone" required placeholder="07XX XXX XXX"></div>
+      </div>
+      <label class="field-label">Email</label>
+      <input type="email" id="dEmail" required placeholder="driver@example.com">
+      <div class="field-row">
+        <div><label class="field-label">Password</label><input type="password" id="dPass" required minlength="6"></div>
+        <div><label class="field-label">Zone</label><select id="dZone" required></select></div>
+      </div>
+      <div class="field-row">
+        <div><label class="field-label">Truck</label><input type="text" id="dTruck" placeholder="Truck A-1" required></div>
+        <div><label class="field-label">NEMA License No.</label><input type="text" id="dLicense" placeholder="NEMA-UG-0000" required></div>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:22px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeDriverModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-block">Create Driver</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="assets/app.js"></script>
+<script>
+  const admin = ECOWASTE.requireAuth(['admin']);
+  document.getElementById('adminName').innerText = admin.name;
+  document.getElementById('avatarInitial').innerText = admin.name.charAt(0).toUpperCase();
+
+  let charts = {}, fleetMap, fleetMarkers = {}, socket;
+  const titles = {
+    dashboard: ['Dashboard', 'Real-time operations across Kampala'],
+    pickups: ['Pickup Management', 'Assign drivers and manage collection status'],
+    fleet: ['Fleet & Drivers', 'Track trucks and manage driver accounts'],
+    zones: ['KCCA Zones', 'Performance across all five divisions'],
+    customers: ['Customers', 'All registered residents and accounts'],
+    payments: ['Payments', 'Mobile Money revenue and transaction log'],
+    notify: ['Notifications', 'Send direct messages to customers'],
+    support: ['Customer Care', 'Resolve tickets, complaints, and refunds'],
+  };
+
+  function go(id) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.target === id));
+    document.getElementById('pageTitle').innerText = titles[id][0];
+    document.getElementById('pageSub').innerText = titles[id][1];
+    document.getElementById('sidebar').classList.remove('open');
+    if (id === 'dashboard') loadDashboard();
+    if (id === 'pickups') loadPickups();
+    if (id === 'fleet') loadFleet();
+    if (id === 'zones') loadZones();
+    if (id === 'customers') loadCustomers();
+    if (id === 'payments') loadPayments();
+    if (id === 'support') loadSupportQueue();
+  }
+
+  async function loadSupportQueue() {
+    try {
+      const [summary, tickets, refunds] = await Promise.all([ECOWASTE.api('/support/admin-summary'), ECOWASTE.api('/support/tickets'), ECOWASTE.api('/support/refunds')]);
+      document.getElementById('supportOpen').innerText = summary.openTickets;
+      document.getElementById('supportHigh').innerText = summary.highPriority;
+      document.getElementById('supportRefunds').innerText = summary.requestedRefunds;
+      document.getElementById('supportRefundTotal').innerText = ECOWASTE.formatUGX(summary.approvedRefundsUGX);
+      document.getElementById('adminTicketList').innerHTML = tickets.length ? tickets.map(ticket => `<div style="padding:12px 0; border-bottom:1px solid var(--border);"><strong>${ticket.subject}</strong> ${ECOWASTE.statusBadgeHTML(ticket.status)}<div class="muted" style="font-size:12px; margin:5px 0;">${ticket.userId?.name || 'Customer'} · ${ticket.category}</div><p style="margin:5px 0;">${ticket.message}</p><input id="reply-${ticket._id}" placeholder="Reply to customer" value="${ticket.adminReply || ''}"><div style="display:flex; gap:8px; margin-top:8px;"><button class="btn btn-primary btn-sm" onclick="replyTicket('${ticket._id}')">Reply</button><select onchange="setTicketStatus('${ticket._id}', this.value)"><option>Open</option><option ${ticket.status === 'In progress' ? 'selected' : ''}>In progress</option><option ${ticket.status === 'Resolved' ? 'selected' : ''}>Resolved</option><option ${ticket.status === 'Closed' ? 'selected' : ''}>Closed</option></select></div></div>`).join('') : 'No support tickets.';
+      document.getElementById('adminRefundList').innerHTML = refunds.length ? refunds.map(refund => `<div style="padding:12px 0; border-bottom:1px solid var(--border);"><strong>${ECOWASTE.formatUGX(refund.amountUGX)}</strong> ${ECOWASTE.statusBadgeHTML(refund.status)}<div class="muted" style="font-size:12px; margin:5px 0;">${refund.userId?.name || 'Customer'}</div><p style="margin:5px 0;">${refund.reason}</p><select onchange="setRefundStatus('${refund._id}', this.value)"><option>Requested</option><option ${refund.status === 'Approved' ? 'selected' : ''}>Approved</option><option ${refund.status === 'Rejected' ? 'selected' : ''}>Rejected</option><option ${refund.status === 'Paid' ? 'selected' : ''}>Paid</option></select></div>`).join('') : 'No refund requests.';
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not load customer care.', 'err'); }
+  }
+  async function replyTicket(id) { try { await ECOWASTE.api(`/support/tickets/${id}`, { method:'PATCH', body:JSON.stringify({ adminReply:document.getElementById(`reply-${id}`).value, status:'In progress' }) }); ECOWASTE.toast('Reply saved.', 'ok'); loadSupportQueue(); } catch (err) { ECOWASTE.toast(err.message, 'err'); } }
+  async function setTicketStatus(id, status) { try { await ECOWASTE.api(`/support/tickets/${id}`, { method:'PATCH', body:JSON.stringify({ status }) }); loadSupportQueue(); } catch (err) { ECOWASTE.toast(err.message, 'err'); } }
+  async function setRefundStatus(id, status) { try { await ECOWASTE.api(`/support/refunds/${id}`, { method:'PATCH', body:JSON.stringify({ status }) }); ECOWASTE.toast('Refund status updated.', 'ok'); loadSupportQueue(); } catch (err) { ECOWASTE.toast(err.message, 'err'); } }
+  function logout() { ECOWASTE.clearSession(); window.location.href = 'login.html'; }
+
+  async function downloadReport() {
+    const response = await fetch(`${ECOWASTE.API_BASE}/admin/reports/pickups.csv`, { headers: { Authorization: `Bearer ${ECOWASTE.getToken()}` } });
+    if (!response.ok) return ECOWASTE.toast('Could not download report.', 'err');
+    const blob = await response.blob();
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'ecowaste-pickups.csv'; link.click(); URL.revokeObjectURL(link.href);
+  }
+
+  async function downloadBackup() {
+    const response = await fetch(`${ECOWASTE.API_BASE}/admin/backup.json`, { headers: { Authorization: `Bearer ${ECOWASTE.getToken()}` } });
+    if (!response.ok) return ECOWASTE.toast('Could not create backup.', 'err');
+    const blob = await response.blob();
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'ecowaste-backup.json'; link.click(); URL.revokeObjectURL(link.href);
+  }
+
+  document.getElementById('filterZone').innerHTML += ECOWASTE.ZONE_NAMES.map(z => `<option>${z}</option>`).join('');
+  document.getElementById('dZone').innerHTML = ECOWASTE.ZONE_NAMES.map(z => `<option>${z}</option>`).join('');
+
+  function countUp(el, target, isCurrency) {
+    const start = 0, dur = 700, t0 = performance.now();
+    function tick(t) {
+      const p = Math.min(1, (t - t0) / dur);
+      const val = Math.round(start + (target - start) * (1 - Math.pow(1 - p, 3)));
+      el.innerText = isCurrency ? ECOWASTE.formatUGX(val) : val.toLocaleString();
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ---- DASHBOARD ----
+  async function loadDashboard() {
+    try {
+      const data = await ECOWASTE.api('/analytics');
+      countUp(document.getElementById('kAdminPickups'), data.totalPickups);
+      countUp(document.getElementById('kAdminRevenue'), data.totalRevenueUGX, true);
+      document.getElementById('kAdminKg').innerText = `${data.totalKgCollected} kg`;
+      document.getElementById('kAdminCo2').innerText = `${data.co2SavedKg} kg`;
+      document.getElementById('kAdminPickupsDelta').innerText = `+${data.pickupsThisWeek || 0} this week`;
+      document.getElementById('kAdminRevenueDelta').innerText = `+${ECOWASTE.formatUGX(data.revenueThisWeek || 0)} this week`;
+
+      renderChart('categoryChart', 'doughnut', Object.keys(data.categoryBreakdown), Object.values(data.categoryBreakdown),
+        ['#e8a83c', '#3f7d45', '#3e6b8a', '#c1440e', '#6b4c7a']);
+      renderChart('zoneChart', 'bar', Object.keys(data.zoneBreakdown || {}), Object.values(data.zoneBreakdown || {}),
+        ECOWASTE.ZONE_NAMES.map(ECOWASTE.zoneColor));
+      renderChart('revenueChart', 'line', (data.revenueTrend || []).map(d => d.label), (data.revenueTrend || []).map(d => d.value), '#e8a83c', true);
+
+      const bookings = await ECOWASTE.api('/admin/pickups');
+      document.getElementById('latestBookingsBody').innerHTML = bookings.slice(0, 6).map(p => `
+        <tr>
+          <td>${p.userId ? p.userId.name : 'Guest'}</td>
+          <td>${p.serviceType}</td>
+          <td>${ECOWASTE.zoneChipHTML(p.zone)}</td>
+          <td class="muted">${new Date(p.pickupDate).toLocaleDateString('en-UG')}</td>
+          <td>${ECOWASTE.statusBadgeHTML(p.status)}</td>
+        </tr>`).join('') || `<tr><td class="muted">No bookings yet.</td></tr>`;
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not load analytics.', 'err'); }
+  }
+
+  function renderChart(id, type, labels, values, colors, isLine) {
+    const ctx = document.getElementById(id).getContext('2d');
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(ctx, {
+      type,
+      data: {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: isLine ? 'rgba(232,168,60,0.15)' : colors,
+          borderColor: isLine ? '#e8a83c' : (type === 'bar' ? colors : 'rgba(22,19,15,0.9)'),
+          borderWidth: type === 'doughnut' ? 2 : (isLine ? 2 : 0),
+          fill: !!isLine,
+          tension: 0.35,
+          borderRadius: type === 'bar' ? 6 : 0,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: type === 'doughnut', position: 'bottom', labels: { color: '#b9ac99', font: { family: 'Manrope', size: 11 }, boxWidth: 10 } } },
+        scales: type === 'doughnut' ? {} : {
+          x: { ticks: { color: '#8a7d6c', font: { size: 10.5 } }, grid: { color: 'rgba(245,239,230,0.05)' } },
+          y: { ticks: { color: '#8a7d6c', font: { size: 10.5 } }, grid: { color: 'rgba(245,239,230,0.05)' } }
+        }
+      }
+    });
+  }
+
+  // ---- PICKUPS ----
+  let pickupsCache = [], driversCache = [];
+  async function loadPickups() {
+    try {
+      pickupsCache = await ECOWASTE.api('/admin/pickups');
+      driversCache = await ECOWASTE.api('/admin/drivers');
+      renderPickups();
+    } catch (err) { ECOWASTE.toast('Could not load pickups.', 'err'); }
+  }
+  function renderPickups() {
+    const status = document.getElementById('filterStatus').value;
+    const zone = document.getElementById('filterZone').value;
+    const rows = pickupsCache.filter(p => (status === 'All' || p.status === status) && (zone === 'All' || p.zone === zone));
+    document.getElementById('adminPickupsBody').innerHTML = rows.length ? rows.map(p => `
+      <tr>
+        <td>${p.userId ? p.userId.name : 'Guest'}</td>
+        <td>${p.serviceType}</td>
+        <td>${ECOWASTE.zoneChipHTML(p.zone)}</td>
+        <td class="muted">${new Date(p.pickupDate).toLocaleDateString('en-UG')}</td>
+        <td>${p.weightKg || 0} kg</td>
+        <td class="mono">${ECOWASTE.formatUGX(p.priceUGX || 0)}</td>
+        <td class="muted">${p.paymentMethod || '—'}</td>
+        <td>
+          <select onchange="assignDriver('${p._id}', this.value)" style="padding:6px 8px; font-size:12px;">
+            <option value="">${p.driverId ? (p.driverId.name || 'Assigned') : 'Assign driver…'}</option>
+            ${driversCache.filter(d => d.zone === p.zone).map(d => `<option value="${d.userId}">${d.name} (${d.truck})</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <select onchange="updateStatus('${p._id}', this.value)" style="padding:6px 8px; font-size:12px;">
+            ${['Pending','Assigned','InProgress','Completed','Cancelled'].map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </td>
+      </tr>`).join('') : `<tr><td colspan="9" class="muted" style="text-align:center; padding:26px;">No pickups match this filter.</td></tr>`;
+  }
+  async function updateStatus(id, status) {
+    try { await ECOWASTE.api(`/admin/pickup/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); ECOWASTE.toast('Status updated.', 'ok', 1600); }
+    catch (err) { ECOWASTE.toast('Could not update status.', 'err'); }
+  }
+  async function assignDriver(id, driverId) {
+    if (!driverId) return;
+    try { await ECOWASTE.api(`/admin/pickup/${id}/assign`, { method: 'PATCH', body: JSON.stringify({ driverId }) }); ECOWASTE.toast('Driver assigned.', 'ok', 1600); loadPickups(); }
+    catch (err) { ECOWASTE.toast('Could not assign driver.', 'err'); }
+  }
+
+  // ---- FLEET ----
+  async function loadFleet() {
+    try {
+      driversCache = await ECOWASTE.api('/admin/drivers');
+      document.getElementById('driverGrid').innerHTML = driversCache.length ? driversCache.map(d => `
+        <div class="driver-card">
+          <div class="d-head">
+            <div><div class="d-name">${d.name}</div>${ECOWASTE.zoneChipHTML(d.zone)}</div>
+            <span class="badge" style="background:${d.status==='On Duty'?'rgba(87,161,93,.16)':d.status==='On Break'?'rgba(232,168,60,.16)':'rgba(209,69,61,.16)'}; color:${d.status==='On Duty'?'var(--leaf-bright)':d.status==='On Break'?'var(--gold)':'#f19891'};">${d.status}</span>
+          </div>
+          <div class="d-meta">
+            🚛 ${d.truck}<br>
+            🪪 ${d.licenseNumber || '—'}<br>
+            📞 ${d.phone || '—'}
+          </div>
+        </div>`).join('') : `<div class="empty-state">No drivers yet. Add your first driver to start assigning stops.</div>`;
+      initFleetMap();
+    } catch (err) { ECOWASTE.toast('Could not load fleet.', 'err'); }
+  }
+
+  function initFleetMap() {
+    if (!fleetMap) {
+      fleetMap = L.map('fleetMap').setView([0.3300, 32.5900], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(fleetMap);
+      Object.entries(ECOWASTE.ZONES).forEach(([name, z]) => {
+        L.circle(z.center, { radius: 1600, color: z.color, fillColor: z.color, fillOpacity: 0.07, weight: 1.4 }).addTo(fleetMap).bindPopup(`<b>${name}</b>`);
+      });
+    } else { fleetMap.invalidateSize(); }
+    if (!socket) socket = io(ECOWASTE.SOCKET_URL);
+    socket.off('location_changed').on('location_changed', (data) => {
+      const id = data.driverId || 'demo';
+      if (!fleetMarkers[id]) {
+        fleetMarkers[id] = L.marker([data.lat, data.lng], {
+          icon: L.divIcon({ className: '', html: `<div style="background:#c1440e;border:2px solid #f6efe4;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5);">🚛</div>` })
+        }).addTo(fleetMap).bindPopup(`<b>${data.driverName || 'Driver'}</b><br>${data.zone || ''}`);
+      } else { fleetMarkers[id].setLatLng([data.lat, data.lng]); }
+    });
+  }
+
+  function openDriverModal() { document.getElementById('driverModal').classList.add('open'); }
+  function closeDriverModal() { document.getElementById('driverModal').classList.remove('open'); }
+  document.getElementById('driverForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await ECOWASTE.api('/admin/driver', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: document.getElementById('dName').value,
+          username: document.getElementById('dUser').value,
+          email: document.getElementById('dEmail').value,
+          phone: ECOWASTE.normalizeUgPhone(document.getElementById('dPhone').value),
+          password: document.getElementById('dPass').value,
+          zone: document.getElementById('dZone').value,
+          truck: document.getElementById('dTruck').value,
+          licenseNumber: document.getElementById('dLicense').value
+        })
+      });
+      ECOWASTE.toast('Driver account created.', 'ok');
+      closeDriverModal();
+      document.getElementById('driverForm').reset();
+      loadFleet();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not create driver.', 'err'); }
+  });
+
+  // ---- ZONES ----
+  async function loadZones() {
+    try {
+      const data = await ECOWASTE.api('/analytics');
+      const zb = data.zoneBreakdown || {};
+      const zr = data.zoneRevenue || {};
+      document.getElementById('zonesGrid').innerHTML = ECOWASTE.ZONE_NAMES.map(z => `
+        <div class="zone-card">
+          <div class="zone-bar" style="background:${ECOWASTE.zoneColor(z)}"></div>
+          <div style="padding-left:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <h3 style="font-size:15.5px;">${z}</h3>
+              ${ECOWASTE.zoneChipHTML(z)}
+            </div>
+            <div class="zn-stats">
+              <div><span class="muted mono" style="font-size:11px;">PICKUPS</span><span>${zb[z] || 0}</span></div>
+              <div><span class="muted mono" style="font-size:11px;">REVENUE</span><span style="font-size:16px;">${ECOWASTE.formatUGX(zr[z] || 0)}</span></div>
+              <div><span class="muted mono" style="font-size:11px;">DRIVERS</span><span>${driversCache.filter(d => d.zone === z).length || (driversCache.length ? 0 : '—')}</span></div>
+            </div>
+          </div>
+        </div>`).join('');
+    } catch (err) { ECOWASTE.toast('Could not load zone data.', 'err'); }
+  }
+
+  // ---- CUSTOMERS ----
+  async function loadCustomers() {
+    try {
+      const users = await ECOWASTE.api('/admin/users');
+      document.getElementById('customersBody').innerHTML = users.map(u => `
+        <tr>
+          <td>${u.name}</td>
+          <td class="mono">${u.username}</td>
+          <td class="muted">${u.email || '—'}</td>
+          <td class="muted">${u.phone || '—'}</td>
+          <td>${u.zone ? ECOWASTE.zoneChipHTML(u.zone) : '<span class="muted">—</span>'}</td>
+          <td><span class="badge" style="background:rgba(76,141,176,.14); color:#7fc0e6;">${u.role}</span></td>
+          <td class="muted">${new Date(u.createdAt).toLocaleDateString('en-UG')}</td>
+        </tr>`).join('') || `<tr><td class="muted">No customers yet.</td></tr>`;
+    } catch (err) { ECOWASTE.toast('Could not load customers.', 'err'); }
+  }
+
+  // ---- PAYMENTS ----
+  async function loadPayments() {
+    try {
+      const data = await ECOWASTE.api('/admin/payments');
+      document.getElementById('payMtn').innerText = ECOWASTE.formatUGX(data.mtnRevenue);
+      document.getElementById('payAirtel').innerText = ECOWASTE.formatUGX(data.airtelRevenue);
+      document.getElementById('payPayouts').innerText = ECOWASTE.formatUGX(data.recyclingPayouts);
+      document.getElementById('momoLogBody').innerHTML = data.transactions.length ? data.transactions.map(t => `
+        <tr>
+          <td class="mono" style="font-size:11.5px;">${t.reference}</td>
+          <td>${t.customer}</td>
+          <td class="muted">${t.network}</td>
+          <td class="mono">${ECOWASTE.formatUGX(t.amount)}</td>
+          <td>${ECOWASTE.statusBadgeHTML(t.status)}</td>
+        </tr>`).join('') : `<tr><td colspan="5" class="muted" style="text-align:center; padding:22px;">No transactions yet.</td></tr>`;
+    } catch (err) { ECOWASTE.toast('Could not load payment data.', 'err'); }
+  }
+
+  // ---- NOTIFICATIONS ----
+  let notifyTab = 'single';
+  
+  function switchNotifyTab(tab) {
+    notifyTab = tab;
+    document.getElementById('bulkTabBtn').classList.toggle('btn-primary', tab === 'bulk');
+    document.getElementById('bulkTabBtn').classList.toggle('btn-ghost', tab !== 'bulk');
+    document.getElementById('singleTabBtn').classList.toggle('btn-primary', tab === 'single');
+    document.getElementById('singleTabBtn').classList.toggle('btn-ghost', tab !== 'single');
+    document.getElementById('adminBulkNotifyForm').style.display = tab === 'bulk' ? 'block' : 'none';
+    document.getElementById('adminSingleNotifyForm').style.display = tab === 'single' ? 'block' : 'none';
+    if (tab === 'bulk' && !document.getElementById('clientsList').dataset.loaded) {
+      loadClientsForNotify();
+    }
+  }
+
+  async function loadClientsForNotify() {
+    try {
+      const clients = await ECOWASTE.api('/admin/users-for-notify');
+      const listHtml = clients.length ? clients.map(c => `
+        <label style="display:flex; align-items:center; gap:8px; padding:8px; cursor:pointer; border-radius:6px; margin-bottom:4px;">
+          <input type="checkbox" class="client-checkbox" value="${c._id}" data-email="${c.email}" data-name="${c.name}">
+          <span style="flex:1;">
+            <strong>${c.name}</strong><br>
+            <span class="muted" style="font-size:11.5px;">${c.email || 'No email'} • ${c.phone}</span>
+          </span>
+        </label>
+      `).join('') : `<p class="muted">No clients with emails found. Ask them to register with an email.</p>`;
+      
+      document.getElementById('clientsList').innerHTML = listHtml;
+      document.getElementById('clientsList').dataset.loaded = 'true';
+    } catch (err) { ECOWASTE.toast('Could not load clients.', 'err'); }
+  }
+
+  // Bulk send form
+  document.getElementById('adminBulkNotifyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const selected = Array.from(document.querySelectorAll('.client-checkbox:checked')).map(c => c.value);
+    if (!selected.length) { ECOWASTE.toast('Please select at least one client.', 'err'); return; }
+    
+    try {
+      const result = await ECOWASTE.api('/admin/notify', {
+        method: 'POST',
+        body: JSON.stringify({
+          userIds: selected,
+          subject: document.getElementById('bulkSubject').value,
+          message: document.getElementById('bulkMessage').value,
+          scheduledFor: document.getElementById('bulkScheduledFor').value || undefined
+        })
+      });
+      ECOWASTE.toast(`✔ Sent to ${result.sentCount} client${result.sentCount !== 1 ? 's' : ''}.`, 'ok');
+      document.getElementById('adminBulkNotifyForm').reset();
+      Array.from(document.querySelectorAll('.client-checkbox')).forEach(c => c.checked = false);
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not send notifications.', 'err'); }
+  });
+
+  // Single send form
+  document.getElementById('adminSingleNotifyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await ECOWASTE.api('/admin/notify', {
+        method: 'POST',
+        body: JSON.stringify({
+          to: document.getElementById('emailTo').value,
+          subject: document.getElementById('emailSubject').value,
+          message: document.getElementById('emailMessage').value
+        })
+      });
+      ECOWASTE.toast('Notification sent.', 'ok');
+      document.getElementById('adminSingleNotifyForm').reset();
+    } catch (err) { ECOWASTE.toast(err.message || 'Could not send notification.', 'err'); }
+  });
+
+  loadDashboard();
+</script>
+</body>
+</html>
