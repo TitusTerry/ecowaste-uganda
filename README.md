@@ -52,13 +52,8 @@ on `localhost` it automatically talks to `http://localhost:5000/api`. In
 production, serve the HTML files from the same origin as the API and it will
 call `/api` on that origin automatically (see `API_BASE` in `assets/app.js`).
 
-### Demo accounts (after `npm run seed`)
-
-| Role | Username | Password |
-|---|---|---|
-| Admin | `admin` | `admin123` |
-| Resident | `gnakato` (or any seeded resident) | `resident123` |
-| Driver | `jssemwogerere` (or any seeded driver) | `driver123` |
+The seed script creates demo accounts for local testing. Keep their credentials
+private and change them before sharing a deployed environment.
 
 ## Waste categories & pricing (UGX)
 
