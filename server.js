@@ -69,6 +69,7 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(uploadDirectory));
 app.use(express.static(__dirname));
+app.get('/', (_req, res) => res.redirect('/login.html'));
 
 app.use((error, req, res, next) => {
   if (error instanceof SyntaxError && error.status === 400 && error.type === 'entity.parse.failed') {
