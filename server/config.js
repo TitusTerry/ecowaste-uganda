@@ -17,7 +17,10 @@ module.exports = {
   jwtSecret,
   mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/ecowaste_uganda',
   paymentMode: process.env.PAYMENT_MODE || 'simulation',
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean),
+  allowedOrigins: [...new Set([
+    ...(process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean),
+    process.env.RENDER_EXTERNAL_URL
+  ].filter(Boolean))],
   paymentAccountName: process.env.PAYMENT_ACCOUNT_NAME || 'EcoWaste Uganda',
   paymentAccountPhone: process.env.PAYMENT_ACCOUNT_PHONE || '',
   mtn: {
