@@ -119,6 +119,18 @@
   .switch-line { text-align: center; margin-top: 18px; font-size: 13px; color: var(--mist); }
   .switch-line a { color: var(--gold); font-weight: 700; text-decoration: none; cursor: pointer; }
 
+  .designer-credit {
+    display: block; width: fit-content; margin: 26px auto 0; padding: 6px 10px;
+    border: 1px solid transparent; border-radius: 999px; background: none;
+    color: var(--mist-dim); cursor: pointer; font: 11px var(--font-mono);
+    transition: color .2s ease, border-color .2s ease, transform .2s ease;
+  }
+  .designer-credit:hover, .designer-credit:focus-visible {
+    color: var(--gold); border-color: rgba(232,168,60,.35); transform: translateY(-2px);
+    outline: none;
+  }
+  .designer-credit strong { color: var(--mist); font-weight: 700; }
+
   .form-view { display: none; }
   .form-view.active { display: block; animation: fadeUp .3s ease; }
 </style>
@@ -184,6 +196,7 @@
       <div class="switch-line">New to EcoWaste? <a onclick="switchTab('register')">Create an account</a></div>
       <button type="button" class="btn btn-ghost btn-block" style="margin-top:16px;" onclick="shareApp()">Share EcoWaste app</button>
       <button type="button" class="btn btn-leaf btn-block" style="margin-top:10px;" id="installAppBtn" hidden>Install EcoWaste app</button>
+      <button type="button" class="designer-credit" onclick="thankDesigner()" aria-label="Show designer credit">Designed by <strong>Titus Terry</strong> · tap for a thank-you</button>
 
     </div>
 
@@ -313,6 +326,10 @@
     } catch (err) {
       if (err.name !== 'AbortError') ECOWASTE.toast('Could not share the EcoWaste link.', 'err');
     }
+  }
+
+  function thankDesigner() {
+    ECOWASTE.toast('Thank you, Titus Terry, for designing EcoWaste Uganda.', 'ok', 5000);
   }
 
   let selectedRole = 'user';
