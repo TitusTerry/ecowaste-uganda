@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EcoWaste — Driver Field Portal</title>
+<meta name="theme-color" content="#c1440e">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="assets/theme.css">
 <style>
   body { min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(900px 500px at 100% 0%, rgba(63,125,69,0.12), transparent 60%), var(--ink); }
@@ -274,5 +276,6 @@
   loadEarnings();
   setInterval(fetchDriverTasks, 20000);
 </script>
+<script src="assets/pwa.js"></script>
 </body>
 </html>

@@ -1,0 +1,18 @@
+{
+  "name": "EcoWaste Uganda",
+  "short_name": "EcoWaste",
+  "description": "Smart waste collection for Kampala.",
+  "start_url": "/login.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17130f",
+  "theme_color": "#c1440e",
+  "icons": [
+    {
+      "src": "/assets/ecowaste-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
