@@ -6,6 +6,7 @@
 <title>EcoWaste — Driver Field Portal</title>
 <meta name="theme-color" content="#c1440e">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="assets/theme.css">
 <style>
   body { min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(900px 500px at 100% 0%, rgba(63,125,69,0.12), transparent 60%), var(--ink); }
@@ -51,6 +52,13 @@
   @keyframes pulseDot { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
 
   .empty-state { text-align: center; padding: 40px 20px; color: var(--mist-dim); }
+  #offlineBanner { display: none; padding: 11px 14px; border: 1px solid rgba(232,168,60,.35); border-radius: 12px; background: rgba(232,168,60,.1); color: var(--gold); font-size: 12px; }
+  #offlineBanner.visible { display: block; }
+  .route-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  #routeMap { height: 260px; border-radius: var(--radius-md); border: 1px solid var(--border); overflow: hidden; }
+  .contact-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .contact-actions .btn { flex: 1; min-width: 110px; }
+  .emergency-card { border-color: rgba(209,69,61,.45); background: rgba(209,69,61,.08); }
 </style>
 </head>
 <body>
@@ -73,6 +81,16 @@
 
 <div class="container">
   <div id="locBanner"><span class="pulse-dot"></span> Broadcasting your live location to the tracking map…</div>
+  <div id="offlineBanner">You are offline. Stop updates are saved on this device and will sync automatically when you reconnect.</div>
+
+  <div class="stop-card emergency-card">
+    <div class="stop-head"><strong>Need admin help?</strong><span class="muted">Emergency support</span></div>
+    <div class="stop-meta">Contact EcoWaste operations for an urgent route, safety, or customer issue.</div>
+    <div class="contact-actions">
+      <a class="btn btn-danger btn-sm" href="tel:+256704016057">Call admin</a>
+      <a class="btn btn-ghost btn-sm" href="https://wa.me/256704016057?text=EcoWaste%20driver%20emergency%20support" target="_blank" rel="noopener">WhatsApp admin</a>
+    </div>
+  </div>
 
   <div class="summary-row">
     <div class="kpi"><div class="kpi-label">Assigned</div><div class="kpi-value" id="sumAssigned">0</div></div>
@@ -86,16 +104,23 @@
     <span id="driverNameBadge" class="muted" style="font-size:12.5px;">Loading…</span>
   </div>
 
+  <div class="stop-card">
+    <div class="route-tools"><strong>Route map</strong><button class="btn btn-ghost btn-sm" type="button" onclick="openFullRoute()">Open in Google Maps</button></div>
+    <div id="routeMap"></div>
+  </div>
+
   <div id="driverTasksList" style="display:flex; flex-direction:column; gap:12px;">
     <p class="muted" style="text-align:center; margin-top:20px;">Fetching assigned stops…</p>
   </div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 <script src="assets/app.js"></script>
 <script>
   const user = ECOWASTE.requireAuth(['driver']);
-  let socket, watchId, currentStatus = 'Offline';
+  let socket, watchId, currentStatus = 'Offline', routeMap, routeMarkers = [], currentPickups = [];
+  const pendingUpdatesKey = 'ew_driver_pending_updates';
 
   document.getElementById('driverNameBadge').innerText = user.name;
 
@@ -151,6 +176,37 @@
   }
   function stopLocationBroadcast() { if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
 
+  function updateOfflineBanner() {
+    document.getElementById('offlineBanner').classList.toggle('visible', !navigator.onLine);
+  }
+  function pendingUpdates() {
+    try { return JSON.parse(localStorage.getItem(pendingUpdatesKey) || '[]'); } catch (err) { return []; }
+  }
+  function queueUpdate(pickupId, status) {
+    const updates = pendingUpdates().filter(update => update.pickupId !== pickupId);
+    updates.push({ pickupId, status });
+    localStorage.setItem(pendingUpdatesKey, JSON.stringify(updates));
+  }
+  async function syncPendingUpdates() {
+    if (!navigator.onLine) return;
+    const updates = pendingUpdates();
+    if (!updates.length) return;
+    const failed = [];
+    for (const update of updates) {
+      try {
+        await ECOWASTE.api(`/driver/pickup/${update.pickupId}/status`, { method: 'PATCH', body: JSON.stringify({ status: update.status }) });
+      } catch (err) { failed.push(update); }
+    }
+    localStorage.setItem(pendingUpdatesKey, JSON.stringify(failed));
+    if (updates.length !== failed.length) {
+      ECOWASTE.toast('Saved route updates synced.', 'ok');
+      fetchDriverTasks();
+    }
+  }
+  window.addEventListener('online', () => { updateOfflineBanner(); syncPendingUpdates(); });
+  window.addEventListener('offline', updateOfflineBanner);
+  updateOfflineBanner();
+
   let simTimer;
   function simulateMovement() {
     if (simTimer) return;
@@ -169,11 +225,13 @@
   async function fetchDriverTasks() {
     try {
       const pickups = await ECOWASTE.api(`/driver/pickups/${user.id}`);
+      currentPickups = pickups;
       const container = document.getElementById('driverTasksList');
 
       document.getElementById('sumAssigned').innerText = pickups.filter(p => p.status === 'Assigned').length;
       document.getElementById('sumProgress').innerText = pickups.filter(p => p.status === 'InProgress').length;
       document.getElementById('sumDone').innerText = pickups.filter(p => p.status === 'Completed').length;
+      renderRouteMap(pickups);
 
       if (pickups.length === 0) {
         container.innerHTML = `<div class="empty-state">🎉<br>No assigned collection stops right now.</div>`;
@@ -196,6 +254,10 @@
             📅 ${new Date(p.pickupDate).toLocaleDateString('en-UG')} &nbsp; ⚖️ ${p.weightKg || 5} kg<br>
             💳 ${p.paymentMethod || 'Cash'} · ${p.paymentStatus}
           </div>
+          <div class="contact-actions">
+            ${p.userId?.phone ? `<a class="btn btn-ghost btn-sm" href="tel:${p.userId.phone}">Call customer</a><a class="btn btn-ghost btn-sm" href="https://wa.me/${String(p.userId.phone).replace(/\D/g, '')}?text=EcoWaste%20driver%20is%20on%20the%20way%20for%20your%20pickup." target="_blank" rel="noopener">WhatsApp</a>` : ''}
+            <button class="btn btn-ghost btn-sm" type="button" onclick="openStopRoute('${p._id}')">Navigate</button>
+          </div>
           <div class="stop-actions">
             ${p.status === 'Assigned' ? `<button onclick="updateTaskStatus('${p._id}','InProgress')" class="btn btn-ghost btn-sm btn-block">Start Route</button>` : ''}
             ${p.status === 'InProgress' ? `<button onclick="updateTaskStatus('${p._id}','Completed')" class="btn btn-leaf btn-sm btn-block">Mark Completed ✔️</button>` : ''}
@@ -217,6 +279,12 @@
   }
 
   async function updateTaskStatus(pickupId, status) {
+    if (!navigator.onLine) {
+      queueUpdate(pickupId, status);
+      ECOWASTE.toast('Offline: update saved and will sync when connected.', 'info');
+      fetchDriverTasks();
+      return;
+    }
     try {
       await ECOWASTE.api(`/driver/pickup/${pickupId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
       showToast(status === 'Completed' ? '✔ Pickup marked as completed!' : 'Route started.');
@@ -224,6 +292,37 @@
     } catch (err) {
       ECOWASTE.toast('⚠️ Failed to update status.', 'err');
     }
+  }
+
+  function renderRouteMap(pickups) {
+    if (!window.L) return;
+    if (!routeMap) routeMap = L.map('routeMap').setView([0.33, 32.59], 12);
+    if (!routeMap._baseLayer) {
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(routeMap);
+      routeMap._baseLayer = true;
+    }
+    routeMarkers.forEach(marker => marker.remove());
+    routeMarkers = pickups.map((pickup, index) => {
+      const lat = pickup.location?.lat || 0.33;
+      const lng = pickup.location?.lng || 32.59;
+      return L.marker([lat, lng]).addTo(routeMap).bindPopup(`<b>Stop ${index + 1}</b><br>${pickup.serviceType}<br>${pickup.address || 'No address'}`);
+    });
+    if (routeMarkers.length) routeMap.fitBounds(L.featureGroup(routeMarkers).getBounds().pad(0.2));
+    setTimeout(() => routeMap.invalidateSize(), 50);
+  }
+  function openStopRoute(pickupId) {
+    const pickup = currentPickups.find(item => item._id === pickupId);
+    if (!pickup) return;
+    const destination = pickup.location?.lat && pickup.location?.lng ? `${pickup.location.lat},${pickup.location.lng}` : encodeURIComponent(pickup.address || 'Kampala, Uganda');
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${destination}`, '_blank', 'noopener');
+  }
+  function openFullRoute() {
+    const stops = currentPickups.filter(pickup => pickup.location?.lat && pickup.location?.lng);
+    if (!stops.length) { ECOWASTE.toast('No mapped stops available yet.', 'err'); return; }
+    const origin = `${stops[0].location.lat},${stops[0].location.lng}`;
+    const destination = `${stops[stops.length - 1].location.lat},${stops[stops.length - 1].location.lng}`;
+    const waypoints = stops.slice(1, -1).map(pickup => `${pickup.location.lat},${pickup.location.lng}`).join('|');
+    window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${encodeURIComponent(waypoints)}`, '_blank', 'noopener');
   }
 
   async function addProof(pickupId) {
@@ -274,6 +373,7 @@
   loadProfile();
   fetchDriverTasks();
   loadEarnings();
+  syncPendingUpdates();
   setInterval(fetchDriverTasks, 20000);
 </script>
 <script src="assets/pwa.js"></script>
