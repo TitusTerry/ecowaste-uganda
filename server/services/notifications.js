@@ -1,11 +1,10 @@
 const nodemailer = require('nodemailer');
 const { User, AuditLog } = require('../../models');
+const { email } = require('../config');
 
-const emailTransporter = process.env.EMAIL_USER && process.env.EMAIL_PASS ? nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  port: Number(process.env.EMAIL_PORT || 587),
-  secure: process.env.EMAIL_SECURE === 'true',
-  auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+const emailTransporter = email.user && email.pass ? nodemailer.createTransport({
+  ...(email.service ? { service: email.service } : { host: email.host, port: email.port, secure: email.secure }),
+  auth: { user: email.user, pass: email.pass },
   tls: { rejectUnauthorized: false },
   pool: true,
   maxConnections: 3,
@@ -21,7 +20,7 @@ function escapeHtml(value) {
 async function sendEmail(to, subject, message) {
   if (!emailTransporter || !to) return { simulated: true };
   return emailTransporter.sendMail({
-    from: `${process.env.EMAIL_FROM_NAME || 'EcoWaste Uganda'} <${process.env.EMAIL_USER}>`,
+    from: `${email.fromName} <${email.user}>`,
     to, subject, text: message,
     html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto"><h2 style="color:#c1440e">EcoWaste Uganda</h2><div style="background:#f5efe6;padding:20px;border-radius:8px"><h3>${escapeHtml(subject)}</h3><p style="white-space:pre-wrap;line-height:1.6">${escapeHtml(message)}</p></div><small>This is an automated notification from EcoWaste Uganda.</small></div>`
   });
